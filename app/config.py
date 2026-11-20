@@ -29,6 +29,37 @@ CONN_FIELDS = ["API_ID", "API_HASH", "PHONE_NUMBER", "PHONE_NUMBER_2"]
 
 EMPTY_PROFILE = {f: "" for f in FIELDS}
 
+# Follower-count caps, editable on Config -> "Followers Caps" and stored
+# (app-wide, not per profile) under "caps" in config.json. Defaults here;
+# Config.cap() falls back to them for a missing/invalid saved value.
+#
+#   followers_min        a channel under this many followers can't take one of
+#                        a folder's top places in the Folders MD export (its
+#                        exported Rating is capped), and at High-Quality Posts
+#                        Top 250 it is limited to `hq250_small_posts` posts.
+#   top_places           how many top places per folder in that export are
+#                        reserved for channels at/above `followers_min`.
+#   hq250_small_posts    High-Quality Posts, Top 250 only: the most posts a
+#                        channel under `followers_min` can contribute.
+#   hq_followers_caps    High-Quality Posts, Top 50+: [[under N followers,
+#                        max posts], ...] — the most posts one channel adds,
+#                        by its size; a channel above the last row is uncapped.
+CAP_DEFAULTS: dict = {
+    "followers_min": 3460,
+    "top_places": 30,
+    "hq250_small_posts": 4,
+    "hq_followers_caps": [[2000, 5], [3000, 6], [4000, 7], [5000, 8], [7000, 9]],
+}
+# (min, max) of each scalar cap, as the settings card allows.
+CAP_LIMITS: dict = {
+    "followers_min": (0, 10_000_000),
+    "top_places": (1, 1000),
+    "hq250_small_posts": (1, 250),
+}
+HQ_CAP_ROWS = len(CAP_DEFAULTS["hq_followers_caps"])
+HQ_CAP_THRESHOLD_LIMITS = (1, 10_000_000)
+HQ_CAP_POSTS_LIMITS = (1, 250)
+
 
 def config_dir() -> Path:
     home = Path.home()
@@ -50,6 +81,7 @@ class Config:
         self.zoom: str = "standard"  # "small" | "standard" | "large"
         self.current_profile: str = "default"
         self.profiles: dict[str, dict] = {"default": dict(EMPTY_PROFILE)}
+        self.caps: dict = {}   # only what was changed from CAP_DEFAULTS
         self.load()
 
     # ------------------------------------------------------------- storage
@@ -61,6 +93,8 @@ class Config:
             self.accent = data.get("accent", "") or ""
             self.zoom = data.get("zoom", "standard") or "standard"
             self.current_profile = data.get("current_profile", "default")
+            saved_caps = data.get("caps")
+            self.caps = dict(saved_caps) if isinstance(saved_caps, dict) else {}
             profiles = data.get("profiles") or {}
             self.profiles = {
                 name: {**EMPTY_PROFILE, **(vals or {})}
@@ -80,10 +114,45 @@ class Config:
             "zoom": self.zoom,
             "current_profile": self.current_profile,
             "profiles": self.profiles,
+            "caps": self.caps,
         }
         self.path.write_text(
             json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8"
         )
+
+    # ---------------------------------------------------------------- caps
+    def cap(self, key: str):
+        """Current value of a CAP_DEFAULTS entry: the saved one if it is
+        valid (an int within CAP_LIMITS; for `hq_followers_caps` a list of
+        [threshold, posts] int pairs, sorted by threshold), else the default."""
+        default = CAP_DEFAULTS[key]
+        value = self.caps.get(key, default)
+        try:
+            if key == "hq_followers_caps":
+                lo_t, hi_t = HQ_CAP_THRESHOLD_LIMITS
+                lo_p, hi_p = HQ_CAP_POSTS_LIMITS
+                pairs = [[int(t), int(n)] for t, n in value]
+                if not pairs or any(not (lo_t <= t <= hi_t and lo_p <= n <= hi_p) for t, n in pairs):
+                    return [list(p) for p in default]
+                return sorted(pairs)
+            lo, hi = CAP_LIMITS[key]
+            value = int(value)
+            return value if lo <= value <= hi else default
+        except (TypeError, ValueError):
+            return [list(p) for p in default] if key == "hq_followers_caps" else default
+
+    def set_cap(self, key: str, value) -> None:
+        """Store (and persist) one cap; a value equal to its default is
+        dropped, so config.json only holds real changes."""
+        if value == CAP_DEFAULTS[key]:
+            self.caps.pop(key, None)
+        else:
+            self.caps[key] = value
+        self.save()
+
+    def reset_caps(self) -> None:
+        self.caps = {}
+        self.save()
 
     # ------------------------------------------------------------ profiles
     @property

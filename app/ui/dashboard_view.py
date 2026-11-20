@@ -169,7 +169,7 @@ class ChannelReportDialog(QDialog):
 # ------------------------------------------------------------- dashboard
 
 class DashboardView(QWidget):
-    refetch_requested = Signal(str)   # checkpoint key — a lean (incremental) refresh
+    refetch_requested = Signal(str, bool)   # checkpoint key, full — a lean (incremental) refresh, or a full all-time re-fetch
     refetch_recent_requested = Signal(str)   # checkpoint key — re-read just the last 50 posts
     remove_requested = Signal(str)
     folders_changed = Signal()
@@ -249,6 +249,11 @@ class DashboardView(QWidget):
         self.md_btn = QPushButton(self.tr_("save_md_button"))
         self.md_btn.clicked.connect(self._save_md)
         head.addWidget(self.md_btn)
+        # "Full": the Refresh button re-fetches the whole channel over all
+        # time instead of just the months since the last fetch.
+        self.full_chk = QCheckBox(self.tr_("dash_refresh_full"))
+        self.full_chk.setToolTip(self.tr_("dash_refresh_full_hint"))
+        head.addWidget(self.full_chk)
         self.refetch_btn = QPushButton(self.tr_("dash_refresh"))
         self.refetch_btn.setToolTip(self.tr_("dash_refresh_hint"))
         self.refetch_btn.clicked.connect(self._on_refetch)
@@ -1172,7 +1177,9 @@ class DashboardView(QWidget):
             return
         key = self._data.get("key") or ""
         if key:
-            self.refetch_requested.emit(key)
+            full = self.full_chk.isChecked()
+            self.full_chk.setChecked(False)   # a heavy re-scan is opt-in every time
+            self.refetch_requested.emit(key, full)
 
     def _on_refetch_recent(self) -> None:
         key = (self._data or {}).get("key") or ""
@@ -1313,6 +1320,8 @@ class DashboardView(QWidget):
         self.folder_btn.setToolTip(self.tr_("folder_choose"))
         self.report_btn.setText(self.tr_("report_button"))
         self.md_btn.setText(self.tr_("save_md_button"))
+        self.full_chk.setText(self.tr_("dash_refresh_full"))
+        self.full_chk.setToolTip(self.tr_("dash_refresh_full_hint"))
         self.refetch_btn.setText(self.tr_("dash_refresh"))
         self.refetch_btn.setToolTip(self.tr_("dash_refresh_hint"))
         self.remove_btn.setText(self.tr_("dash_remove"))

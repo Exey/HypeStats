@@ -5,15 +5,15 @@ formula for its Quality trend line and its "recent posts" cards). Kept
 here, not in either view, so neither has to import UI code from the other
 to reuse it.
 
-    comments      = min(comments, 100)   # capped — see below
+    comments      = min(comments, 200)   # capped — see below
     reaction_wt   = min(reactions, 1000) × 0.045
                   + max(0, min(reactions, 10000) − 1000) × 0.005
     viral_excess  = max(0, views − avg_views), then capped at
                     VIRAL_EXCESS_CAP_MULT × avg_views  # see below
     ERV% = (forwards × 1.0 + comments × 0.25 + reaction_wt
-            + viral_excess × 0.2) / views × 100
+            + viral_excess × 0.1) / views × 100
     raw  = ERV% × 100
-    gauge = raw / (raw + K) × 100 → onto the 0-1000 gauge, K=580 (this
+    gauge = raw / (raw + K) × 100 → onto the 0-1000 gauge, K=400 (this
             app's real per-post median raw score) so a typical post lands
             near the middle — a hard clamp would flatten most real posts
             at the ceiling (see the equivalent problem worked through for
@@ -21,7 +21,7 @@ to reuse it.
 
 Numerator terms are weighted by how much each actually signals quality,
 most to least: forwards (a deliberate, costly share) first, then comments
-(real engagement, but cheaper to leave than a share, and capped at 100 —
+(real engagement, but cheaper to leave than a share, and capped at 200 —
 past that a post is clearly getting real discussion either way, and an
 outlier discussion thread of 500+ comments shouldn't just keep dragging the
 score up further), then reactions weighted lowest and in two brackets
@@ -35,7 +35,8 @@ should; tapering in brackets keeps a post's first reactions meaningful
 without letting a runaway count keep adding weight forever). A post that
 beat its own channel's average views also earns a "viral excess" bonus
 (floored at 0, so an under-average post gets neither bonus nor penalty),
-weighted at 0.2. Left uncapped this term misbehaves: `views − avg_views`
+weighted at 0.1 (halved from 0.2: beating the channel's own average counts
+for half as much against the share/comment/reaction signals). Left uncapped this term misbehaves: `views − avg_views`
 grows without limit, and because the stored `rows` pool is *selected* for
 high views, on a channel with a low average almost every pool post beats it
 several-fold, pinning the whole pool near the term's ~20%-of-ERV asymptote
@@ -72,7 +73,7 @@ GAUGE_MAX = 1000
 
 FORWARD_WEIGHT = 1.0
 COMMENT_WEIGHT = 0.25
-COMMENT_CAP = 100   # comments beyond this count the same as exactly 100
+COMMENT_CAP = 200   # comments beyond this count the same as exactly 200
 
 # Reactions are weighted in two brackets instead of one flat rate — see
 # module docstring.
@@ -83,17 +84,31 @@ REACTION_TIER2_WEIGHT = 0.005
 
 # A post that pulled in more views than its own channel's average is
 # rewarded for that too — see module docstring.
-VIRAL_WEIGHT = 0.2
+VIRAL_WEIGHT = 0.15
 # ...but only for beating the average by up to this multiple; past that the
 # post has gone viral (a channel-level signal), not shown better craft, and
 # an uncapped `views − avg_views` otherwise pins a whole selected pool near
 # the term's asymptote. See the module docstring.
 VIRAL_EXCESS_CAP_MULT = 1.0
 
-# Real median raw post score across this app's checkpoints (post the
-# forward/comment/reaction/viral weighting above) — chosen so a typical
-# post lands near the middle of the gauge.
-POST_GAUGE_K = 580.0
+# Recalibrated (580 -> 400) after the comment cap went 100 -> 200 and the
+# viral-excess weight 0.2 -> 0.1, which lowered every raw score: with 580 the
+# best posts read 500-600. 400 puts the Top-250 cutoff of this app's stored
+# posts at gauge 600 (raw ~600), so the best posts sit in the 600-700 band
+# again (a handful of outliers a bit above) and a median post reads ~340.
+# Re-derive it the same way after any further change to the weights above.
+POST_GAUGE_K = 400.0
+
+# "Super best" tier, 700-1000. The saturating curve alone bunches the very
+# top together (the best post of the stored data reads ~750), so above
+# GAUGE_SUPER_FROM the curve is replaced by a second, steeper saturating one
+# that starts at the same point and spreads the rarest posts over the rest of
+# the gauge: with GAUGE_SUPER_K = 140 the best stored posts land around
+# 850-900 and a post can still only approach 1000. Continuous at the join,
+# just steeper after it — 600-700 stays the "best" band, 700+ is the few that
+# stand clear of even those.
+GAUGE_SUPER_FROM = 700.0
+GAUGE_SUPER_K = 140.0
 
 
 def reaction_weighted(reactions: int) -> float:
@@ -156,9 +171,20 @@ def saturate(raw: float, k: float) -> float:
     return 100.0 * raw / (raw + k)
 
 
+def super_from_raw() -> float:
+    """The raw score at which the gauge reaches GAUGE_SUPER_FROM."""
+    return POST_GAUGE_K * GAUGE_SUPER_FROM / (GAUGE_MAX - GAUGE_SUPER_FROM)
+
+
 def post_gauge_value(raw_score: float) -> float:
-    """Map an unbounded raw post score onto 0-1000 for the gauge."""
-    return GAUGE_MAX / 100.0 * saturate(raw_score, POST_GAUGE_K)
+    """Map an unbounded raw post score onto 0-1000 for the gauge: the
+    saturating raw/(raw+K) curve, then — from GAUGE_SUPER_FROM up — the
+    steeper "super best" tail (see GAUGE_SUPER_K)."""
+    value = GAUGE_MAX / 100.0 * saturate(raw_score, POST_GAUGE_K)
+    if value <= GAUGE_SUPER_FROM:
+        return value
+    excess = raw_score - super_from_raw()
+    return GAUGE_SUPER_FROM + (GAUGE_MAX - GAUGE_SUPER_FROM) * excess / (excess + GAUGE_SUPER_K)
 
 
 def score_tooltip(tr, label: str, row: dict, avg_views: float,
@@ -183,7 +209,7 @@ def score_tooltip(tr, label: str, row: dict, avg_views: float,
     ) if views else 0.0
     formula = tr(
         "cqi_post_tooltip_formula",
-        fwd_w=f"{FORWARD_WEIGHT:g}", cmt_w=f"{COMMENT_WEIGHT:g}",
+        fwd_w=f"{FORWARD_WEIGHT:g}", cmt_w=f"{COMMENT_WEIGHT:g}", cmt_cap=COMMENT_CAP,
         t1cap=fmt_int(REACTION_TIER1_CAP), t1w=f"{REACTION_TIER1_WEIGHT:g}",
         t2cap=fmt_int(REACTION_TIER2_CAP), t2w=f"{REACTION_TIER2_WEIGHT:g}",
         vrl_w=f"{VIRAL_WEIGHT:g}", forwards=fmt_int(forwards),
@@ -191,5 +217,12 @@ def score_tooltip(tr, label: str, row: dict, avg_views: float,
         reaction_weighted=f"{rw:.2f}", avg_views=fmt_int(round(avg_views)),
         viral_excess=fmt_int(round(viral_excess)),
         views=fmt_int(views), erv=f"{erv_pct:.2f}", raw=f"{raw_score:.1f}",
-        k=f"{POST_GAUGE_K:g}", gauge=round(gauge_value))
+        k=f"{POST_GAUGE_K:g}",
+        # the plain curve's value on this line; the tail's own line follows
+        gauge=round(GAUGE_MAX * raw_score / (raw_score + POST_GAUGE_K)) if raw_score > 0 else 0)
+    if gauge_value > GAUGE_SUPER_FROM:
+        formula += "\n" + tr(
+            "cqi_post_tooltip_super", frm=f"{GAUGE_SUPER_FROM:g}", top=GAUGE_MAX,
+            span=f"{GAUGE_MAX - GAUGE_SUPER_FROM:g}", r0=f"{super_from_raw():.0f}",
+            sk=f"{GAUGE_SUPER_K:g}", gauge=round(gauge_value))
     return f"{header}\n\n{formula}"

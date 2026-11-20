@@ -218,8 +218,9 @@ The **Folders** and **Tags** cards sit at the top:
   optionally with per-period Rating / Views / Viral share, plus an **Ethics**
   column; the Rating carries a [year-over-year activity-decline
   penalty](#activity-trend-abandonment)); with the Rating columns on, each
-  folder is ordered by Rating and a channel under 3 400 followers is kept out
-  of the folder's first 20 places), with a **Calculate Ethics**
+  folder is ordered by Rating and a channel under the followers minimum is
+  kept out of the folder's first places — both set on Config → **Followers
+  Caps**), with a **Calculate Ethics**
   checkbox (folder selector + an **Only
   with Tags** filter) that scores any not-yet-cached channel in scope first —
   see [Mentions fairness (Ethics)](#mentions-fairness-ethics).
@@ -342,6 +343,19 @@ t.me link or title) — and re-plans live as you change any of them.
   you press the reset button. Hover a block for its full breakdown.
 
 See [Ad campaign planning](#ad-campaign-planning) for the maths.
+
+### Followers Caps (Config)
+
+A card after **Fetch a channel** with every limit that depends on a channel's
+follower count, each with a short description, editable and saved as you
+change it (app-wide, in `config.json`; **Reset to defaults** restores them):
+the **followers minimum** (default 3 460) — a channel under it can't take one of
+a folder's top places in the Folders MD export (its exported Rating is capped
+just below) — the **top places reserved** (30), the **Top 250 posts per small
+channel** (4: in High-Quality Posts at Top 250 only, a channel under the
+minimum adds at most that many posts) and the **posts per channel by
+followers** table used from Top 50 up (defaults: under 2 000 → 5, 3 000 → 6,
+4 000 → 7, 5 000 → 8, 7 000 → 9; larger channels uncapped).
 
 ### Login, profiles, connection settings
 
@@ -656,7 +670,7 @@ its channel's `avg_views`:
    an ad/CTA button is what's driving engagement, not the content; for the
    second, the views and reactions were earned by the original author, not
    by the channel reposting it.
-2. `comments` are capped at 100 (past that a post clearly has real
+2. `comments` are capped at 200 (past that a post clearly has real
    discussion either way).
 3. `reaction_wt` is tapered in two brackets: the first 1 000 reactions count
    at 0.045 each, 1 000–10 000 at only 0.005 each, beyond 10 000 nothing more
@@ -664,7 +678,7 @@ its channel's `avg_views`:
    own views).
 4. `viral_excess = max(0, views − avg)`, **capped at `VIRAL_EXCESS_CAP_MULT`
    (1×) `avg`** — a bonus for beating the channel's usual reach, weighted
-   0.2. Two guards keep it from becoming "score = view multiple":
+   0.1. Two guards keep it from becoming "score = view multiple":
    - **`avg` is `stats.avg_views_recent`** (trailing ~3 months) where the
      checkpoint has it, not the lifetime average — otherwise a channel that
      merely *grew* has every recent post beating its frozen lifetime figure,
@@ -675,11 +689,13 @@ its channel's `avg_views`:
 
    Used by the High-Quality Posts grid and the dashboard; the composite
    Rating passes `viral_excess=False` (it already has views + virality terms).
-5. `ERV% = (forwards×1.0 + comments×0.25 + reaction_wt + viral_excess×0.2) / views × 100`
+5. `ERV% = (forwards×1.0 + comments×0.25 + reaction_wt + viral_excess×0.1) / views × 100`
 6. `raw = ERV% × 100`
-7. `gauge = 1000 × raw / (raw + 580)` — a saturating curve onto the 0–1000
-   gauge (K = 580 ≈ this app's real per-post median raw score, so a typical
-   post lands mid-gauge; a hard clamp would flatten most real posts at the
+7. `gauge = 1000 × raw / (raw + 400)` — a saturating curve onto the 0–1000
+   gauge (K = 400, calibrated so the Top-250 posts of this app's stored data
+   start at 600 and the best sit in the 600–700 band; from 700 up a steeper
+   "super best" tail (`700 + 300 × x/(x + 140)`, `x = raw − 933`) spreads the
+   rarest posts over 700–1000 — a hard clamp would flatten most real posts at the
    ceiling).
 
 Numerator terms are ordered by how much each really signals quality:

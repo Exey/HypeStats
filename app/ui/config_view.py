@@ -17,13 +17,15 @@ from PySide6.QtGui import QColor, QDesktopServices
 from PySide6.QtWidgets import (
     QAbstractItemView, QCheckBox, QColorDialog, QComboBox, QFileDialog, QFormLayout, QGroupBox,
     QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QMessageBox,
-    QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QTableWidget,
+    QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSpinBox, QTableWidget,
     QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 from ..accounts import FIRST_ACCOUNT, SECOND_ACCOUNT, AccountStore
 from ..activity import channel_activity_trend
-from ..config import CONN_FIELDS, config_dir
+from ..config import (
+    CAP_LIMITS, CONN_FIELDS, HQ_CAP_POSTS_LIMITS, HQ_CAP_THRESHOLD_LIMITS, config_dir,
+)
 from ..errors import friendly_os_error
 from ..folders import FolderStore
 from ..periods import period_key_label, year_lag_last_month
@@ -46,11 +48,6 @@ from .theme import ACCENT_PRESETS, COLORS, ZOOM_LEVELS, default_accent, fs
 from .widgets import Card, SectionCard
 
 PERIOD_KEYS = ["2y", "3y", "all"]
-# Folders export: with the Rating columns on, each folder is ordered by Rating,
-# but a channel under this many followers never takes one of a folder's first
-# EXPORT_TOP_N places (a small channel's per-follower ratios flatter it).
-EXPORT_MIN_TOP_FOLLOWERS = 3400
-EXPORT_TOP_N = 20
 _MENTIONS_OLDEST_N = 10   # channels the "oldest mentions" button refreshes
 _THEME_PREFS = ["system", "light", "dark", "black"]
 
@@ -150,6 +147,7 @@ class ConfigView(QWidget):
 
         root.addWidget(self._connection_card())
         root.addWidget(self._fetch_card())
+        root.addWidget(self._caps_card())
         root.addWidget(self._instructions_card())
         root.addWidget(self._lean_refresh_card())
         root.addStretch()
@@ -414,6 +412,100 @@ class ConfigView(QWidget):
         self.log_view.setFixedHeight(120)
         card.body.addWidget(self.log_view)
         return card
+
+    def _caps_card(self) -> Card:
+        """Config -> Followers Caps: every limit that depends on a channel's
+        follower count, editable and saved as you change it (app-wide, in
+        config.json — see app.config.CAP_DEFAULTS for what each one does and
+        where it is used). Each cap carries a short description."""
+        card = SectionCard(self.tr_("caps_title"))
+        self.caps_card_ref = card
+        self._caps_texts: list[tuple[QLabel, str]] = []   # (label, i18n key) for retranslate
+
+        def _text(key: str, hint: bool = False, bold: bool = False) -> QLabel:
+            lbl = QLabel(self.tr_(key))
+            if hint:
+                lbl.setObjectName("hint")
+                lbl.setWordWrap(True)
+            if bold:
+                lbl.setStyleSheet("font-weight: 700;")
+            self._caps_texts.append((lbl, key))
+            return lbl
+
+        card.body.addWidget(_text("caps_help", hint=True))
+
+        def _scalar(key: str, label_key: str, hint_key: str) -> None:
+            row = QHBoxLayout()
+            lbl = _text(label_key, bold=True)
+            row.addWidget(lbl, 1)
+            spin = QSpinBox()
+            lo, hi = CAP_LIMITS[key]
+            spin.setRange(lo, hi)
+            spin.setGroupSeparatorShown(True)
+            spin.setValue(self.cfg.cap(key))
+            spin.setFixedWidth(120)
+            spin.valueChanged.connect(lambda v, k=key: self.cfg.set_cap(k, int(v)))
+            self.caps_spins[key] = spin
+            row.addWidget(spin)
+            card.body.addLayout(row)
+            card.body.addWidget(_text(hint_key, hint=True))
+
+        self.caps_spins: dict[str, QSpinBox] = {}
+        _scalar("followers_min", "caps_followers_min", "caps_followers_min_hint")
+        _scalar("top_places", "caps_top_places", "caps_top_places_hint")
+        _scalar("hq250_small_posts", "caps_hq250_small", "caps_hq250_small_hint")
+
+        card.body.addWidget(_text("caps_hq_title", bold=True))
+        card.body.addWidget(_text("caps_hq_hint", hint=True))
+        self.caps_hq_rows: list[tuple[QSpinBox, QSpinBox]] = []
+        for threshold, posts in self.cfg.cap("hq_followers_caps"):
+            row = QHBoxLayout()
+            row.addWidget(_text("caps_hq_under"))
+            t_spin = QSpinBox()
+            t_spin.setRange(*HQ_CAP_THRESHOLD_LIMITS)
+            t_spin.setGroupSeparatorShown(True)
+            t_spin.setValue(threshold)
+            t_spin.setFixedWidth(120)
+            row.addWidget(t_spin)
+            row.addWidget(_text("caps_hq_max"))
+            p_spin = QSpinBox()
+            p_spin.setRange(*HQ_CAP_POSTS_LIMITS)
+            p_spin.setValue(posts)
+            p_spin.setFixedWidth(80)
+            row.addWidget(p_spin)
+            row.addWidget(_text("caps_hq_posts"))
+            row.addStretch(1)
+            card.body.addLayout(row)
+            t_spin.valueChanged.connect(self._save_hq_caps)
+            p_spin.valueChanged.connect(self._save_hq_caps)
+            self.caps_hq_rows.append((t_spin, p_spin))
+
+        brow = QHBoxLayout()
+        self.caps_reset_btn = QPushButton(self.tr_("caps_reset"))
+        self.caps_reset_btn.clicked.connect(self._reset_caps)
+        brow.addWidget(self.caps_reset_btn)
+        brow.addStretch(1)
+        card.body.addLayout(brow)
+        return card
+
+    def _save_hq_caps(self, _value: int = 0) -> None:
+        self.cfg.set_cap("hq_followers_caps",
+                         [[t.value(), p.value()] for t, p in self.caps_hq_rows])
+
+    def _reset_caps(self) -> None:
+        """Back to the defaults — the spin boxes are refilled with signals
+        blocked so the reset isn't saved row by row."""
+        self.cfg.reset_caps()
+        for key, spin in self.caps_spins.items():
+            spin.blockSignals(True)
+            spin.setValue(self.cfg.cap(key))
+            spin.blockSignals(False)
+        for (t_spin, p_spin), (threshold, posts) in zip(self.caps_hq_rows,
+                                                        self.cfg.cap("hq_followers_caps")):
+            for spin, value in ((t_spin, threshold), (p_spin, posts)):
+                spin.blockSignals(True)
+                spin.setValue(value)
+                spin.blockSignals(False)
 
     def _instructions_card(self) -> QGroupBox:
         box = QGroupBox(self.tr_("instructions_title"))
@@ -1302,8 +1394,9 @@ class ConfigView(QWidget):
             mode, target_key = self.folders_export_period_combo.currentData() or ("all", None)
             metrics_by_key = self._collect_export_metrics(summaries, mode, target_key)
 
+        capped_ratings: dict[str, float] = {}
         if extra:
-            summaries = self._rank_export_rows(summaries, metrics_by_key)
+            summaries, capped_ratings = self._rank_export_rows(summaries, metrics_by_key)
 
         for ch in summaries:
             fid = self.folder_store.folder_for_channel(ch["key"])
@@ -1341,19 +1434,30 @@ class ConfigView(QWidget):
                     row += ["—", "—", "—", "—"]
                 else:
                     score, views, viral_share, quality = metrics
+                    score = capped_ratings.get(ch["key"], score)
                     row += [f"{score:.3f}", fmt_int(views), f"{viral_share:.1f}%",
                             str(round(quality))]
             lines.append("| " + " | ".join(row) + " |")
         return "\n".join(lines) + "\n"
 
-    def _rank_export_rows(self, summaries: list[dict], metrics_by_key: dict) -> list[dict]:
-        """`summaries` (already in folder order) with each folder's channels
-        ordered by Rating, best first — channels with no Rating last, ties by
-        followers — except that a channel under EXPORT_MIN_TOP_FOLLOWERS is
-        kept out of the folder's first EXPORT_TOP_N places: those go to the
-        best EXPORT_TOP_N channels that are big enough (in Rating order), and
-        everyone else follows from place EXPORT_TOP_N + 1, again by Rating.
-        A folder with fewer big channels than that simply lists them first."""
+    def _rank_export_rows(self, summaries: list[dict], metrics_by_key: dict
+                          ) -> tuple[list[dict], dict[str, float]]:
+        """(rows, capped_ratings). `summaries` (already in folder order) with
+        each folder's channels ordered by Rating, best first — channels with
+        no Rating last, ties by followers — except that a channel under
+        the followers minimum (Config -> Followers Caps) is kept out of the
+        folder's first `top_places`: those go to the best channels that are
+        big enough, everyone else follows from the next place.
+
+        Row order alone isn't enough — the site that reads this file
+        (xyd/index.html) re-sorts each folder by the Rating column — so a
+        small channel whose real Rating would still reach the top is also
+        *capped*: `capped_ratings` maps its key to a Rating just below the
+        lowest of the top places (in 0.001 steps, keeping the small channels'
+        own order), and the export writes that instead. A channel whose Rating
+        is already below the top places is untouched."""
+        min_followers = self.cfg.cap("followers_min")
+        top_places = self.cfg.cap("top_places")
         by_folder: dict = {}
         for ch in summaries:   # dict keeps the folder order sorted_by_folder gave
             by_folder.setdefault(self.folder_store.folder_for_channel(ch["key"]), []).append(ch)
@@ -1363,12 +1467,28 @@ class ConfigView(QWidget):
             return (m is not None, m[0] if m is not None else 0.0, int(ch.get("members", 0) or 0))
 
         out: list[dict] = []
+        capped: dict[str, float] = {}
         for chans in by_folder.values():
             ranked = sorted(chans, key=_rating, reverse=True)
-            top = [c for c in ranked if int(c.get("members", 0) or 0) >= EXPORT_MIN_TOP_FOLLOWERS][:EXPORT_TOP_N]
+            top = [c for c in ranked if int(c.get("members", 0) or 0) >= min_followers][:top_places]
             chosen = {c["key"] for c in top}
-            out += top + [c for c in ranked if c["key"] not in chosen]
-        return out
+            rest = [c for c in ranked if c["key"] not in chosen]
+            out += top + rest
+            if not top:
+                continue
+            # Last top place, floored to the 3 decimals the file shows, so the
+            # cap is strictly lower once rounded.
+            floor_rating = int(min(metrics_by_key[c["key"]][0] for c in top
+                                   if c["key"] in metrics_by_key) * 1000) / 1000
+            step = 0
+            for c in rest:
+                m = metrics_by_key.get(c["key"])
+                if m is None or int(c.get("members", 0) or 0) >= min_followers:
+                    continue
+                if m[0] >= floor_rating:
+                    step += 1
+                    capped[c["key"]] = max(0.0, floor_rating - 0.001 * step)
+        return out, capped
 
     def _collect_export_metrics(self, summaries: list[dict], mode: str,
                                 target_key: tuple | None) -> dict[str, tuple]:
@@ -1649,6 +1769,10 @@ class ConfigView(QWidget):
         self.accent_custom_btn.setToolTip(self.tr_("accent_custom"))
         self.accent_swatches[0][1].setToolTip(self.tr_("accent_default"))
 
+        self.caps_card_ref.title_lbl.setText(self.tr_("caps_title"))
+        for lbl, key in self._caps_texts:
+            lbl.setText(self.tr_(key))
+        self.caps_reset_btn.setText(self.tr_("caps_reset"))
         self.fetch_card_ref.title_lbl.setText(self.tr_("fetch_title"))
         self.fetch_help_lbl.setText(self.tr_("fetch_help"))
         self.channel_lbl.setText(self.tr_("fetch_channel"))

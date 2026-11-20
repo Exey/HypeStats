@@ -58,8 +58,8 @@ from ..store import ChannelStore
 from ..tools.media_fetch import run_thumbnail_cache
 from ..tools.stats_refresh import is_fresh, run_stats_refresh
 from ..worker import ToolWorker
-from .dashboard_view import ChannelReportDialog, build_post_link, fmt_int
-from .theme import fs
+from .dashboard_view import ChannelReportDialog, build_post_link, fmt_int, short_num
+from .theme import COLORS, fs
 from .widgets import (
     PostCard, POST_CARD_PLACEHOLDERS as _MEDIA_PLACEHOLDERS,
     POST_CARD_TEXT_LINES as _TEXT_LINES, POST_CARD_TEXT_PIXEL_SIZE as _TEXT_PIXEL_SIZE,
@@ -71,7 +71,7 @@ _GRID_SPACING = 14
 _PAGE_MARGIN_LEFT = 34
 _PAGE_MARGIN_RIGHT = 40
 POTENTIAL_SCORE = 600   # the "600+" in the Potential table: a post at/above this CQI
-MAX_POSTS_SHOWN = 80   # keeps a big folder/period from being an unbounded grid
+MAX_POSTS_SHOWN = 250   # default Top-N; keeps a big folder/period from being an unbounded grid
 TOP_AUTHORS_SHOWN = 5   # "Best N authors" summary at the top of the Tg Links export
 FOLDER_HITMAKERS_SHOWN = 10   # "Top 10 {folder} hitmakers" per folder in the MD export
 _EXPORT_MD_TEXT_LEN = 160
@@ -123,15 +123,19 @@ def _channel_members(ch: dict) -> int:
 # Per-channel post cap for cross-channel balance on a big Top-N (see
 # _channel_limited_entries) — smaller channels get a tighter cap so a
 # handful of very engaged small channels can't fill most of a big
-# Top 50+/100+/etc. slate. None = no cap (7000+ followers).
-_FOLLOWERS_CAP_BREAKPOINTS = [(2000, 5), (3000, 6), (4000, 7), (5000, 8), (7000, 9)]
-
-
-def _followers_cap(members: int) -> int | None:
-    for threshold, cap in _FOLLOWERS_CAP_BREAKPOINTS:
+# Top 50+/100+/etc. slate. None = no cap (above the last breakpoint). The
+# breakpoints — [[under N followers, max posts], ...] — are editable on Config
+# -> Followers Caps (config.CAP_DEFAULTS["hq_followers_caps"]).
+def _followers_cap(members: int, breakpoints: list[list[int]]) -> int | None:
+    for threshold, cap in breakpoints:
         if members < threshold:
             return cap
     return None
+
+
+# The Top-N tier that gets the extra small-channel limit (Config ->
+# Followers Caps, "hq250_small_posts"): only the biggest slate.
+_SMALL_CHANNEL_TIER = 250
 
 
 # Also gated on Top 50+ (see _channel_limited_entries): at Top 50-200, a
@@ -175,6 +179,76 @@ _ANOMALY_CAP = 11
 _ANOMALY_SENTINEL = -1   # tg_links_limit_combo data value for that option
 
 
+_TOP_CHANNELS_SHOWN = 20
+_TOP_CARD_WIDTH = 112
+_TOP_CARD_HEIGHT = 92
+
+
+def _breakable(name: str, every: int = 10) -> str:
+    """`name` with zero-width spaces after "_" / "-" and inside long unbroken
+    runs, so a QLabel can word-wrap a channel handle that has no spaces."""
+    out, run = [], 0
+    for ch in name:
+        out.append(ch)
+        run += 1
+        if ch in "_-.":
+            out.append("\u200b")
+            run = 0
+        elif run >= every:
+            out.append("\u200b")
+            run = 0
+    return "".join(out)
+
+
+def _post_count_text(tr, lang: str, n: int) -> str:
+    """"1 post" / "5 posts" — Russian "1 пост" / "2 поста" / "5 постов"."""
+    if lang == "ru":
+        key = ("cqi_top_post_1" if n % 10 == 1 and n % 100 != 11 else
+               "cqi_top_post_2" if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14 else
+               "cqi_top_post_5")
+    else:
+        key = "cqi_top_post_1" if n == 1 else "cqi_top_post_5"
+    return tr(key, n=n)
+
+
+class _TopChannelCard(QFrame):
+    """One narrow card of the Show Top strip: the channel name (wraps) and
+    how many of the top's posts are its. Clicking toggles the grid filter."""
+    clicked = Signal(str)
+
+    def __init__(self, key: str, name: str, followers_text: str, count_text: str,
+                 selected: bool, tooltip: str) -> None:
+        super().__init__()
+        self._key = key
+        self.setObjectName("topChannelCard")
+        self.setFixedSize(_TOP_CARD_WIDTH, _TOP_CARD_HEIGHT)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setToolTip(tooltip)
+        border, bg = (COLORS["accent"], COLORS["accent_soft"]) if selected else (COLORS["line"], COLORS["card"])
+        self.setStyleSheet(f"QFrame#topChannelCard {{ border: 1px solid {border}; "
+                           f"border-radius: 10px; background: {bg}; }}")
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(8, 6, 8, 6)
+        lay.setSpacing(2)
+        name_lbl = QLabel(_breakable(name))
+        name_lbl.setWordWrap(True)
+        name_lbl.setStyleSheet(f"font-weight: 700; font-size: {fs(11)}px; border: none; background: transparent;")
+        name_lbl.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+        lay.addWidget(name_lbl, 1)
+        followers_lbl = QLabel(followers_text)   # same short form as the sidebar: 67.8K
+        followers_lbl.setStyleSheet(f"color: {COLORS['faint']}; font-size: {fs(11)}px; font-weight: 700; "
+                                    "border: none; background: transparent;")
+        lay.addWidget(followers_lbl)
+        count_lbl = QLabel(count_text)
+        count_lbl.setStyleSheet(f"color: {COLORS['muted']}; font-size: {fs(11)}px; border: none; background: transparent;")
+        lay.addWidget(count_lbl)
+
+    def mousePressEvent(self, event) -> None:  # noqa: N802 (Qt naming)
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.clicked.emit(self._key)
+        super().mousePressEvent(event)
+
+
 class ContentQualityView(QWidget):
     checkpoints_changed = Signal()   # a Refetch rewrote stored post counters
 
@@ -191,10 +265,11 @@ class ContentQualityView(QWidget):
         self._post_entries: list[dict] = []
         self._cards: list[PostCard] = []
         self._cols = 0
-        self._period_mode = "season"
+        self._period_mode = "year"   # opens on the current calendar year (see _build_year_picker)
         self._selected_period_key: tuple | None = None
         self._period_btns: dict[tuple, QPushButton] = {}
-        self._year_window_key = "all"
+        self._year_window_key = datetime.now().year
+        self._top_filter: str | None = None   # channel key picked in the Show Top strip
         self._year_btns: dict[str, QPushButton] = {}
         self._media_worker: ToolWorker | None = None
         # Refetch: one job per Telegram account that has posts in scope,
@@ -270,12 +345,17 @@ class ContentQualityView(QWidget):
         # How many top posts to keep overall — the same cap the grid, the
         # per-channel limit and the Tg Links list all share (see
         # _channel_limited_entries).
+        # The filters live on their own row under the title/buttons: on one
+        # row the header was wider than the window (Russian especially) and
+        # the right-hand controls — and the mode row below it — got clipped.
+        filters = QHBoxLayout()
+        filters.addStretch(1)
         self.max_posts_combo = QComboBox()
         self.max_posts_combo.setToolTip(self.tr_("cqi_max_posts_hint"))
         for n in (25, 50, 60, 80, 100, 150, 200, 250):
             self.max_posts_combo.addItem(self.tr_("cqi_max_posts_n", n=n), n)
         self.max_posts_combo.setCurrentIndex(self.max_posts_combo.findData(MAX_POSTS_SHOWN))
-        header.addWidget(self.max_posts_combo)
+        filters.addWidget(self.max_posts_combo)
         # Caps how many posts from the same channel can appear — both in
         # the grid below and in the generated Tg Links list, so one
         # prolific channel can't fill up either one. Connected to
@@ -290,7 +370,7 @@ class ContentQualityView(QWidget):
                                           _ANOMALY_SENTINEL)
         for n in (12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2):
             self.tg_links_limit_combo.addItem(self.tr_("cqi_tg_links_limit_n", n=n), n)
-        header.addWidget(self.tg_links_limit_combo)
+        filters.addWidget(self.tg_links_limit_combo)
         # Excludes posts from channels below this follower count from the
         # ranking entirely — a tiny channel's best post can still have a
         # sky-high ERV% just from a small, highly-engaged audience, which
@@ -298,17 +378,19 @@ class ContentQualityView(QWidget):
         self.min_followers_combo = QComboBox()
         self.min_followers_combo.setToolTip(self.tr_("cqi_min_followers_hint"))
         self.min_followers_combo.addItem(self.tr_("cqi_min_followers_none"), 0)
-        for n in (100, 300, 500, 1000, 1500, 2000):
+        for n in (100, 300, 500, 1000, 1500, 2000, 3000, 3455):
             self.min_followers_combo.addItem(self.tr_("cqi_min_followers_n", n=n), n)
-        header.addWidget(self.min_followers_combo)
+        filters.addWidget(self.min_followers_combo)
         # Off by default — a text-only post still has a real ERV% score and
         # may well be one of the best-ranked ones; this just lets you focus
         # on media when that's what you're after (e.g. before a "Fetch
         # media" pass, or when hunting for repost-worthy visuals).
         self.hide_non_media_chk = QCheckBox(self.tr_("cqi_hide_non_media"))
         self.hide_non_media_chk.setToolTip(self.tr_("cqi_hide_non_media_hint"))
-        header.addWidget(self.hide_non_media_chk)
+        filters.addWidget(self.hide_non_media_chk)
         page.addLayout(header)
+        page.addSpacing(8)
+        page.addLayout(filters)
         page.addSpacing(16)
 
         # One row: period mode on the left, folder picker on the right —
@@ -338,6 +420,13 @@ class ContentQualityView(QWidget):
         mode_row.addWidget(self.mode_month_btn)
         mode_row.addWidget(self.mode_year_btn)
         mode_row.addStretch(1)
+        # Show Top: a strip of the 20 channels with the most posts in the
+        # current top, under the period picker; click one to filter the grid.
+        self.show_top_chk = QCheckBox(self.tr_("cqi_show_top"))
+        self.show_top_chk.setToolTip(self.tr_("cqi_show_top_hint"))
+        self.show_top_chk.toggled.connect(self._on_show_top_toggled)
+        mode_row.addWidget(self.show_top_chk)
+        mode_row.addSpacing(50)   # keeps it clear of the Folder label
         self.pick_lbl = QLabel(self.tr_("folder_stat_pick_folder"))
         mode_row.addWidget(self.pick_lbl)
         self.folder_combo = QComboBox()
@@ -352,6 +441,21 @@ class ContentQualityView(QWidget):
         self.picker_lay.setContentsMargins(0, 0, 0, 0)
         self.picker_lay.setSpacing(8)
         page.addWidget(self.picker_container)
+        page.addSpacing(6)
+
+        self.top_strip = QScrollArea()
+        self.top_strip.setWidgetResizable(True)
+        self.top_strip.setFrameShape(QFrame.Shape.NoFrame)
+        self.top_strip.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.top_strip.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.top_strip.setFixedHeight(_TOP_CARD_HEIGHT + 22)
+        top_holder = QWidget()
+        self.top_lay = QHBoxLayout(top_holder)
+        self.top_lay.setContentsMargins(0, 2, 0, 2)
+        self.top_lay.setSpacing(8)
+        self.top_strip.setWidget(top_holder)
+        self.top_strip.setVisible(False)
+        page.addWidget(self.top_strip)
         page.addSpacing(6)
 
         self.empty_channels_lbl = QLabel(self.tr_("folder_stat_empty_channels"))
@@ -387,7 +491,7 @@ class ContentQualityView(QWidget):
         self.mode_season_btn.toggled.connect(lambda c: self._on_mode_toggled("season", c))
         self.mode_month_btn.toggled.connect(lambda c: self._on_mode_toggled("month", c))
         self.mode_year_btn.toggled.connect(lambda c: self._on_mode_toggled("year", c))
-        self.mode_season_btn.setChecked(True)
+        self.mode_year_btn.setChecked(True)
         self.tg_links_limit_combo.currentIndexChanged.connect(self._on_filter_changed)
         self.hide_non_media_chk.toggled.connect(lambda _c: self._rebuild_cards())
         self.min_followers_combo.currentIndexChanged.connect(self._on_filter_changed)
@@ -603,6 +707,11 @@ class ContentQualityView(QWidget):
         scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         scroll.setFixedHeight(48)
         self.picker_lay.addWidget(scroll)
+        if self._year_window_key not in self._year_btns:
+            # The remembered/default year has no posts (e.g. a new year with
+            # nothing fetched yet): fall back to the newest year that does.
+            years = [k for k in self._year_btns if isinstance(k, int)]
+            self._year_window_key = max(years) if years else "all"
         self._year_btns[self._year_window_key].setChecked(True)
 
     def _on_year_window_toggled(self, key: str | int, checked: bool) -> None:
@@ -753,6 +862,11 @@ class ContentQualityView(QWidget):
         # to slip through.
         top50_rules = max_posts >= 50
         quality_floor = _quality_floor(max_posts)
+        followers_caps = self.cfg.cap("hq_followers_caps")
+        # Top 250 only: a channel under the followers minimum adds at most a
+        # few posts, however well it scores — see config.CAP_DEFAULTS.
+        small_limit = (self.cfg.cap("hq250_small_posts") if max_posts == _SMALL_CHANNEL_TIER else None)
+        small_below = self.cfg.cap("followers_min")
 
         def _fill(anomaly_caps: dict[str, int]) -> tuple[list[dict], dict[str, int]]:
             seen: dict[str, int] = {}
@@ -776,10 +890,13 @@ class ContentQualityView(QWidget):
                 key = _channel_ref(entry["channel"])
                 effective_limit = limit or None
                 if top50_rules:
-                    fcap = _followers_cap(members)
+                    fcap = _followers_cap(members, followers_caps)
                     if fcap is not None:
                         effective_limit = (fcap if effective_limit is None
                                            else min(effective_limit, fcap))
+                if small_limit is not None and members < small_below:
+                    effective_limit = (small_limit if effective_limit is None
+                                       else min(effective_limit, small_limit))
                 acap = anomaly_caps.get(key)
                 if acap is not None:
                     effective_limit = (acap if effective_limit is None
@@ -830,7 +947,11 @@ class ContentQualityView(QWidget):
         self.empty_posts_lbl.setVisible(has_channels and not has_posts)
         self.grid_holder.setVisible(has_posts)
 
-        for entry in self._channel_limited_entries():
+        entries = self._channel_limited_entries()
+        self._rebuild_top_strip(entries)
+        if self._top_filter:   # Show Top: only the picked channel's posts
+            entries = [e for e in entries if e["channel"].get("key") == self._top_filter]
+        for entry in entries:
             ch = entry["channel"]
             row = entry["row"]
             card = PostCard()
@@ -867,6 +988,49 @@ class ContentQualityView(QWidget):
 
         self._cols = 0  # force _relayout_grid to actually place the new cards
         self._relayout_grid()
+
+    # ------------------------------------------------------------ show top
+    def _on_show_top_toggled(self, on: bool) -> None:
+        if not on:
+            self._top_filter = None   # the strip that would undo it is gone
+        self.top_strip.setVisible(on)
+        self._rebuild_cards()
+
+    def _on_top_channel_clicked(self, key: str) -> None:
+        self._top_filter = None if self._top_filter == key else key
+        self._rebuild_cards()
+
+    def _rebuild_top_strip(self, entries: list[dict]) -> None:
+        """The channels with the most posts among `entries` (the grid's
+        unfiltered top), most first, up to _TOP_CHANNELS_SHOWN."""
+        while self.top_lay.count():
+            item = self.top_lay.takeAt(0)
+            if item.widget() is not None:
+                item.widget().hide()
+                item.widget().deleteLater()
+        if not self.show_top_chk.isChecked():
+            return
+        counts: dict[str, int] = {}
+        channels: dict[str, dict] = {}
+        for e in entries:
+            key = e["channel"].get("key", "")
+            counts[key] = counts.get(key, 0) + 1
+            channels.setdefault(key, e["channel"])
+        top = sorted(counts, key=lambda k: (counts[k], _channel_members(channels[k])),
+                     reverse=True)[:_TOP_CHANNELS_SHOWN]
+        if self._top_filter and self._top_filter not in counts:
+            self._top_filter = None   # filtered channel left the top: show everything again
+        for key in top:
+            ch = channels[key]
+            label = _channel_label(ch)
+            card = _TopChannelCard(
+                key, label, short_num(_channel_members(ch), 1),
+                _post_count_text(self.tr_, self.i18n.lang, counts[key]),
+                key == self._top_filter,
+                f"{label} · {fmt_int(_channel_members(ch))}")
+            card.clicked.connect(self._on_top_channel_clicked)
+            self.top_lay.addWidget(card)
+        self.top_lay.addStretch(1)
 
     def _relayout_grid(self) -> None:
         if not self._cards:
@@ -1329,6 +1493,8 @@ class ContentQualityView(QWidget):
         self.fetch_media_btn.setToolTip(self.tr_("cqi_fetch_media_hint"))
         if self._media_worker is None:
             self.fetch_media_btn.setText(self.tr_("cqi_fetch_media"))
+        self.show_top_chk.setText(self.tr_("cqi_show_top"))
+        self.show_top_chk.setToolTip(self.tr_("cqi_show_top_hint"))
         self.refetch_btn.setToolTip(self.tr_("cqi_refetch_hint"))
         if self._refetch_worker is None:
             self.refetch_btn.setText(self.tr_("cqi_refetch_btn"))

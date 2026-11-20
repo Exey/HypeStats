@@ -358,11 +358,13 @@ class MainWindow(QMainWindow):
         self._refresh_sidebar()
         self._show_channel(key)
 
-    def _on_refetch(self, key: str) -> None:
+    def _on_refetch(self, key: str, full: bool = False) -> None:
         """Dashboard Refresh button — a lean (incremental) refresh of just
-        this channel, then re-open its dashboard when it finishes."""
+        this channel, or with "Full" ticked a full re-fetch over all time
+        (the same job as Config's "Re-fetch selected · All time"), then
+        re-open its dashboard when it finishes."""
         self._show_config()
-        if self.config_view.lean_refresh([key]):
+        if self.config_view.lean_refresh([key], full_period="all" if full else None):
             self._refetch_return_key = key
 
     def _on_refetch_recent(self, key: str) -> None:

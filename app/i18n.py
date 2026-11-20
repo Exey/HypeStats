@@ -308,6 +308,12 @@ EN = {
     "cqi_fetch_media_hint": "Download a small preview image for each post "
                             "shown below (only posts without one already "
                             "cached are fetched)",
+    "cqi_show_top": "Show Top",
+    "cqi_show_top_hint": "Show the 20 channels with the most posts in the "
+                         "current top, under the period picker — click one to "
+                         "show only its posts, click again to clear.",
+    "cqi_top_post_1": "{n} post",
+    "cqi_top_post_5": "{n} posts",
     "cqi_refetch_btn": "🔄 Refetch",
     "cqi_refetch_running": "Refetching…",
     "cqi_refetch_hint": "Re-read the actual views, reposts, reactions and "
@@ -336,7 +342,7 @@ EN = {
                                 "               = {reaction_weighted}\n\n"
                                 "viral excess = max(0, views − channel avg) "
                                 "= max(0, {views} − {avg_views}) = {viral_excess}\n\n"
-                                "ERV% = (forwards×{fwd_w} + comments(≤100)×{cmt_w} "
+                                "ERV% = (forwards×{fwd_w} + comments(≤{cmt_cap})×{cmt_w} "
                                 "+ reaction weight + viral excess×{vrl_w}) "
                                 "/ views × 100\n"
                                 "     = ({forwards}×{fwd_w} + {comments}×{cmt_w} "
@@ -345,6 +351,8 @@ EN = {
                                 "     = {erv}%\n"
                                 "raw score = ERV% × 100 = {raw}\n"
                                 "gauge = raw / (raw + {k}) × 1000 = {gauge}",
+    "cqi_post_tooltip_super": "super best (above {frm}): {frm} + {span} × x/(x + {sk}), "
+                              "x = raw − {r0}  →  gauge = {gauge}",
     "cqi_tg_links": "🅰️ Tg Links",
     "cqi_tg_links_hint": "Generate a copyable text list of links to the "
                          "posts shown below, ranked by score.",
@@ -595,6 +603,32 @@ EN = {
                   "checkpoint and added to the sidebar.",
     "fetch_channel": "Channel ID or @username",
     "fetch_channel_placeholder": "@durov or -1001234567890",
+    "caps_title": "Followers Caps",
+    "caps_help": "Limits that depend on a channel's follower count. Saved as "
+                 "you change them; used by the Folders MD export and the "
+                 "High-Quality Posts view.",
+    "caps_followers_min": "Followers minimum",
+    "caps_followers_min_hint": "A channel under this many followers can't take "
+                               "a top place in the Folders MD export (its "
+                               "exported Rating is capped just below), and "
+                               "is limited at High-Quality Posts Top 250 (see "
+                               "below).",
+    "caps_top_places": "Top places reserved",
+    "caps_top_places_hint": "Folders MD export: how many places at the top of "
+                            "each folder are kept for channels at or above "
+                            "the followers minimum.",
+    "caps_hq250_small": "Top 250: posts per small channel",
+    "caps_hq250_small_hint": "High-Quality Posts, Top 250 only: the most posts "
+                             "a channel under the followers minimum can have "
+                             "in the list.",
+    "caps_hq_title": "Posts per channel by followers",
+    "caps_hq_hint": "High-Quality Posts, Top 50 and up: the most posts one "
+                    "channel can add, by its size. A channel above the last "
+                    "row is not capped.",
+    "caps_hq_under": "Under",
+    "caps_hq_max": "followers: at most",
+    "caps_hq_posts": "posts",
+    "caps_reset": "Reset to defaults",
     "fetch_period": "Period of analysis",
     "fetch_account": "Telegram account",
     "fetch_account_n": "Account {n}",
@@ -615,6 +649,10 @@ EN = {
     # dashboard header
     "dash_download": "Export",
     "dash_fetched_at": "Fetched {when}",
+    "dash_refresh_full": "Full",
+    "dash_refresh_full_hint": "Tick to make Refresh a full re-fetch of this "
+                              "channel over all time (slow) instead of the "
+                              "incremental update.",
     "dash_refresh": "🔄 Refresh",
     "dash_refresh_hint": "Lean refresh — re-scans only the months since this "
                          "channel was last fetched and merges them in, not "
@@ -1175,6 +1213,13 @@ RU = {
     "cqi_fetch_media_hint": "Загрузить маленькое превью для каждого поста "
                             "ниже (загружаются только те, для которых ещё "
                             "нет кэша)",
+    "cqi_show_top": "Показать топ",
+    "cqi_show_top_hint": "Показать под выбором периода 20 каналов с наибольшим "
+                         "числом постов в текущем топе — нажмите на канал, "
+                         "чтобы оставить только его посты, ещё раз — сбросить.",
+    "cqi_top_post_1": "{n} пост",
+    "cqi_top_post_2": "{n} поста",
+    "cqi_top_post_5": "{n} постов",
     "cqi_refetch_btn": "🔄 Перечитать",
     "cqi_refetch_running": "Обновление…",
     "cqi_refetch_hint": "Заново прочитать из Telegram актуальные просмотры, "
@@ -1204,7 +1249,7 @@ RU = {
                                 "виральный избыток = max(0, просмотры − "
                                 "среднее по каналу) = max(0, {views} − "
                                 "{avg_views}) = {viral_excess}\n\n"
-                                "ERV% = (репосты×{fwd_w} + комментарии(≤100)×{cmt_w} "
+                                "ERV% = (репосты×{fwd_w} + комментарии(≤{cmt_cap})×{cmt_w} "
                                 "+ вес реакций + виральный избыток×{vrl_w}) "
                                 "/ просмотры × 100\n"
                                 "     = ({forwards}×{fwd_w} + {comments}×{cmt_w} "
@@ -1213,6 +1258,8 @@ RU = {
                                 "     = {erv}%\n"
                                 "сырой балл = ERV% × 100 = {raw}\n"
                                 "шкала = сырой / (сырой + {k}) × 1000 = {gauge}",
+    "cqi_post_tooltip_super": "суперлучший (выше {frm}): {frm} + {span} × x/(x + {sk}), "
+                              "x = raw − {r0}  →  оценка = {gauge}",
     "cqi_tg_links": "🅰️ Ссылки",
     "cqi_tg_links_hint": "Сформировать копируемый текстовый список ссылок "
                          "на посты ниже, по убыванию оценки.",
@@ -1458,6 +1505,32 @@ RU = {
                   "панель.",
     "fetch_channel": "ID канала или @username",
     "fetch_channel_placeholder": "@durov или -1001234567890",
+    "caps_title": "Лимиты по подписчикам",
+    "caps_help": "Ограничения, зависящие от числа подписчиков канала. "
+                 "Сохраняются сразу; используются в экспорте папок в MD и в "
+                 "«Лучших постах».",
+    "caps_followers_min": "Минимум подписчиков",
+    "caps_followers_min_hint": "Канал с меньшим числом подписчиков не может "
+                               "занять верхнее место в экспорте папок в MD "
+                               "(его Рейтинг в файле занижается) и "
+                               "ограничивается в «Лучших постах» в Топ 250 "
+                               "(см. ниже).",
+    "caps_top_places": "Зарезервировано верхних мест",
+    "caps_top_places_hint": "Экспорт папок в MD: сколько верхних мест в каждой "
+                            "папке отдаётся каналам с числом подписчиков не "
+                            "меньше минимума.",
+    "caps_hq250_small": "Топ 250: постов от малого канала",
+    "caps_hq250_small_hint": "«Лучшие посты», только Топ 250: сколько постов "
+                             "максимум может быть в списке у канала с числом "
+                             "подписчиков меньше минимума.",
+    "caps_hq_title": "Постов с канала по числу подписчиков",
+    "caps_hq_hint": "«Лучшие посты», от Топ 50: сколько постов максимум может "
+                    "дать один канал — по его размеру. Канал крупнее "
+                    "последней строки не ограничивается.",
+    "caps_hq_under": "Меньше",
+    "caps_hq_max": "подписчиков: не более",
+    "caps_hq_posts": "постов",
+    "caps_reset": "Сбросить по умолчанию",
     "fetch_period": "Период анализа",
     "fetch_account": "Аккаунт Telegram",
     "fetch_account_n": "Аккаунт {n}",
@@ -1477,6 +1550,10 @@ RU = {
     "fetch_done": "Проанализирован {title}: {n} лучших постов из {scanned}.",
     "dash_download": "Экспорт",
     "dash_fetched_at": "Загружено {when}",
+    "dash_refresh_full": "Полное",
+    "dash_refresh_full_hint": "Отметьте, чтобы «Обновить» заново загрузило "
+                              "канал за всё время (долго), а не "
+                              "инкрементально.",
     "dash_refresh": "🔄 Обновить",
     "dash_refresh_hint": "Лёгкое обновление — перечитывает только месяцы, "
                          "прошедшие с последней загрузки канала, и досливает "

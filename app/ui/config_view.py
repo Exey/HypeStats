@@ -1569,15 +1569,17 @@ class ConfigView(QWidget):
         # every recent post as a breakout — see channel_stat._recent_avg_views
         # / FolderStatView._channel_avg_views), lifetime otherwise.
         avg_views = float(stats_.get("avg_views_recent") or stats_.get("avg_views", 0) or 0)
+        followers = int((data.get("info") or {}).get("members", 0) or 0)
 
         def _quality(rows: list[dict]) -> tuple[float, float]:
             """(rating_quality, display_quality) — see docstring."""
             rows = [r for r in rows if not r.get("repost")]
             if not rows:
                 return 0.0, 0.0
-            rating = median(post_gauge_value(post_score_raw(r, avg_views, viral_excess=False))
+            rating = median(post_gauge_value(post_score_raw(r, avg_views, viral_excess=False,
+                                                           followers=followers))
                             for r in rows)
-            display = sum(post_gauge_value(post_score_raw(r, avg_views))
+            display = sum(post_gauge_value(post_score_raw(r, avg_views, followers=followers))
                           for r in rows) / len(rows)
             return rating, display
 

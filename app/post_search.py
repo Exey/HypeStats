@@ -99,9 +99,10 @@ def search_posts(channels: Iterable[dict], query: str, sort: str = DEFAULT_SORT,
     found: list[dict] = []
     for ch in channels:
         avg_views = float(ch.get("avg_views", 0) or 0)
+        followers = int(ch.get("members", 0) or 0)
         for row in ch.get("rows") or []:
             if matches(post_text(row), pats):
                 found.append({"channel": ch, "row": row,
-                              "raw_score": post_score_raw(row, avg_views)})
+                              "raw_score": post_score_raw(row, avg_views, followers=followers)})
     found.sort(key=lambda e: _sort_value(e, sort), reverse=True)
     return len(found), found[:max(1, int(limit))], combined

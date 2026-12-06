@@ -689,14 +689,25 @@ its channel's `avg_views`:
 
    Used by the High-Quality Posts grid and the dashboard; the composite
    Rating passes `viral_excess=False` (it already has views + virality terms).
-5. `ERV% = (forwards×1.0 + comments×0.25 + reaction_wt + viral_excess×0.1) / views × 100`
-6. `raw = ERV% × 100`
-7. `gauge = 1000 × raw / (raw + 400)` — a saturating curve onto the 0–1000
-   gauge (K = 400, calibrated so the Top-250 posts of this app's stored data
-   start at 600 and the best sit in the 600–700 band; from 700 up a steeper
-   "super best" tail (`700 + 300 × x/(x + 140)`, `x = raw − 933`) spreads the
-   rarest posts over 700–1000 — a hard clamp would flatten most real posts at the
-   ceiling).
+5. `ERV% = (forwards×1.5 + comments×0.25 + reaction_wt + viral_bonus) / views × 100`
+   — a repost counts 1.5 (raised from 1.0); `viral_bonus = viral_excess×0.15`, but
+   at most the post's own weighted engagement (forwards + comments + reactions),
+   so beating the channel's average can't outweigh people actually engaging.
+6. `q = ERV% × 100 × (1 + 0.5 × min(views ÷ followers, 1))` — **retention**: how
+   much of the channel's own audience saw the post (followers look at the
+   content, so reaching them is a quality signal); views beyond the follower
+   count earn nothing more. `q` is the post's *quality score*.
+7. **Scale decides the band, quality the place in it.** A post with at least
+   **7 000 views and 35 reposts** is a 600+ post, **10 000 and 100** a 700+ post,
+   **30 000 and 300** an 800+ post, **60 000 and 600** a 900+ post: meeting a tier's
+   limits puts it at or above that number, missing the next tier's keeps it
+   below the next one — bands 600–700, 700–800, 800–900 and 900–1000. Inside its band the post sits at
+   `floor + (next floor − floor) × q/(q + S)` (`S` = 240 / 310 / 480 / 680, the median
+   `q` of stored posts in each tier), and one breaking the 700 limits has `q`
+   raised by up to +25% (full at 3× the limits). A post under 7 000 views or 35
+   reposts uses the plain curve `gauge = 1000 × q / (q + 410)` instead
+   (K = 410), squeezed so it stays under 600 — a hard clamp would flatten most
+   real posts at the ceiling.
 
 Numerator terms are ordered by how much each really signals quality:
 forwards (a deliberate, costly share) first, then comments, then reactions

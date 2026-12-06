@@ -351,6 +351,19 @@ EN = {
                                 "     = {erv}%\n"
                                 "raw score = ERV% × 100 = {raw}\n"
                                 "gauge = raw / (raw + {k}) × 1000 = {gauge}",
+    "cqi_post_tooltip_retention": "retention: views ÷ followers = {views} ÷ {followers} = "
+                                  "{ratio} (counted up to {cap}) → raw × (1 + {w} × {used}) "
+                                  "= raw × {mult} — already included in the raw score above",
+    "cqi_post_tooltip_viral_cap": "viral bonus limited to {share}× the post's own engagement: "
+                                  "{used} instead of {full}",
+    "cqi_post_tooltip_band": "scale band {lo}–{hi}: {views} views and {fwd} reposts reach the "
+                             "{mv} / {mf} limits; quality {q} → {pos}% of the way up the band "
+                             "→ gauge {gauge}",
+    "cqi_post_tooltip_limits_extra": "700+ limits ({mv} views and {mf} reposts) broken: {views} views, "
+                                     "{fwd} reposts → {over}× over the limits → quality × {mult} (extra, "
+                                     "already included in the raw score above)",
+    "cqi_post_tooltip_limits_held": "{g}+ needs at least {mv} views and {mf} reposts; this post has "
+                                    "{views} views and {fwd} reposts, so its score is held below {g}",
     "cqi_post_tooltip_super": "super best (above {frm}): {frm} + {span} × x/(x + {sk}), "
                               "x = raw − {r0}  →  gauge = {gauge}",
     "cqi_tg_links": "🅰️ Tg Links",
@@ -1258,6 +1271,20 @@ RU = {
                                 "     = {erv}%\n"
                                 "сырой балл = ERV% × 100 = {raw}\n"
                                 "шкала = сырой / (сырой + {k}) × 1000 = {gauge}",
+    "cqi_post_tooltip_retention": "удержание: просмотры ÷ подписчики = {views} ÷ {followers} = "
+                                  "{ratio} (учитывается до {cap}) → raw × (1 + {w} × {used}) "
+                                  "= raw × {mult} — уже входит в raw выше",
+    "cqi_post_tooltip_viral_cap": "вирусный бонус ограничен {share}× собственной вовлечённости "
+                                  "поста: {used} вместо {full}",
+    "cqi_post_tooltip_band": "полоса {lo}–{hi}: {views} просмотров и {fwd} репостов достигают "
+                             "лимитов {mv} / {mf}; качество {q} → {pos}% пути вверх по полосе "
+                             "→ оценка {gauge}",
+    "cqi_post_tooltip_limits_extra": "лимиты для 700+ ({mv} просмотров и {mf} репостов) превышены: "
+                                     "{views} просмотров, {fwd} репостов → в {over}× выше лимитов → "
+                                     "качество × {mult} (бонус, уже входит в raw выше)",
+    "cqi_post_tooltip_limits_held": "для {g}+ нужно не меньше {mv} просмотров и {mf} репостов; у "
+                                    "этого поста {views} просмотров и {fwd} репостов, поэтому оценка "
+                                    "удерживается ниже {g}",
     "cqi_post_tooltip_super": "суперлучший (выше {frm}): {frm} + {span} × x/(x + {sk}), "
                               "x = raw − {r0}  →  оценка = {gauge}",
     "cqi_tg_links": "🅰️ Ссылки",

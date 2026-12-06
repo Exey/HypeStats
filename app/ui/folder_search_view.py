@@ -190,7 +190,8 @@ class SearchResultCard(Card):
         gauge.setFixedSize(POST_CARD_GAUGE_SIZE, POST_CARD_GAUGE_SIZE)
         gauge.setValue(max(0, min(GAUGE_MAX, round(gauge_value))))
         gauge.setToolTip(score_tooltip(tr, label, row, ch.get("avg_views", 0),
-                                       entry["raw_score"], gauge_value, fmt_int))
+                                       entry["raw_score"], gauge_value, fmt_int,
+                                       followers=int(ch.get("members", 0) or 0)))
         bottom.addWidget(gauge)
         counts = self._counts = QLabel(f"{fmt_int(row.get('views', 0))}👁️ {fmt_int(row.get('comments', 0))}💬\n"
                         f"{fmt_int(row.get('reactions', 0))}❤️ {fmt_int(row.get('forwards', 0))}🔄")

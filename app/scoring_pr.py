@@ -293,7 +293,7 @@ def _parse_date(iso: str) -> datetime | None:
 
 
 def channel_interest(rows: list[dict], avg_views: float,
-                     days: int = INTEREST_WINDOW_DAYS) -> float:
+                     days: int = INTEREST_WINDOW_DAYS, followers: int = 0) -> float:
     """Average post-quality gauge (app.scoring) over posts from the last
     `days`. Only as complete as the checkpoint's stored post pool for that
     window — see app.tools.channel_stat's top-N pool, the same limitation
@@ -305,7 +305,7 @@ def channel_interest(rows: list[dict], avg_views: float,
     pool = windowed or rows
     if not pool:
         return 0.0
-    scores = [post_gauge_value(post_score_raw(r, avg_views)) for r in pool]
+    scores = [post_gauge_value(post_score_raw(r, avg_views, followers=followers)) for r in pool]
     return sum(scores) / len(scores)
 
 

@@ -392,7 +392,7 @@ class MutualPrView(QWidget):
             viral_post_share = float(stats.get("viral_post_share", 0) or 0)
             weekday_counts = data.get("distributions", {}).get("weekday") or [0] * 7
             rows = data.get("rows", []) or []
-            interest = channel_interest(rows, avg_views)
+            interest = channel_interest(rows, avg_views, followers=followers)
             # A channel that's slowing/stalling/abandoned (see
             # app.activity.channel_activity_trend) still forecasts off its
             # old avg_views_settled otherwise — exactly what put a winding-

@@ -487,6 +487,7 @@ class AdCampaignView(QWidget):
         ref = ac.channel_ref(data)
         label = ac.channel_label(data)
         avg_views = ac.channel_avg_views(data)
+        followers = int((data.get("info") or {}).get("members", 0) or 0)
         for n, entry in enumerate(entries, 1):
             row = entry["row"]
             card = PostCard()
@@ -506,7 +507,7 @@ class AdCampaignView(QWidget):
                                POST_CARD_TEXT_LINES, POST_CARD_TEXT_PIXEL_SIZE),
                 entry["gauge"], counts, build_post_link(ref, row.get("id", 0)),
                 score_tooltip(self.tr_, label, row, avg_views, entry["raw_score"],
-                              entry["gauge"], fmt_int),
+                              entry["gauge"], fmt_int, followers=followers),
                 media_counts=row.get("media_counts"))
             tip_key = ("ad_post_tip_media" if (row.get("media_type") or "") in _MEDIA_TIP_TYPES
                        else "ad_post_tip_text")

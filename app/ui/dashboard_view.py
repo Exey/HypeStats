@@ -371,6 +371,10 @@ class DashboardView(QWidget):
         self.recent_posts_card.body.addWidget(scroll)
         self.body.addWidget(self.recent_posts_card)
 
+    def _quality_followers(self) -> int:
+        """The channel's member count, for the quality score's retention term."""
+        return int((self._data.get("info") or {}).get("members", 0) or 0)
+
     def _quality_ref_views(self) -> float:
         """Reference average a post's views are measured against for the
         quality gauge's viral-excess term (app.scoring) — the channel's
@@ -389,11 +393,12 @@ class DashboardView(QWidget):
                 w.deleteLater()
 
         avg_views = self._quality_ref_views()
+        followers = self._quality_followers()
         rows = sorted(self._rows, key=lambda r: r.get("ts", 0), reverse=True)[:RECENT_POSTS_COUNT]
 
         for row in rows:
             card = PostCard()
-            raw_score = post_score_raw(row, avg_views)
+            raw_score = post_score_raw(row, avg_views, followers=followers)
             gauge_value = post_gauge_value(raw_score)
             date_label = self._fmt_date(row.get("date", ""))
             text = elide_to_lines(row.get("text") or "", POST_CARD_TEXT_WIDTH,
@@ -418,7 +423,7 @@ class DashboardView(QWidget):
             counts_text = (f"{fmt_int(views)}👁️ {fmt_int(comments)}💬\n"
                           f"{fmt_int(reactions)}❤️ {fmt_int(forwards)}🔄")
             tooltip = score_tooltip(self.tr_, date_label, row, avg_views,
-                                    raw_score, gauge_value, fmt_int)
+                                    raw_score, gauge_value, fmt_int, followers=followers)
 
             card.set_data(date_label, thumb, placeholder, text, gauge_value,
                          counts_text, link, tooltip, media_counts=row.get("media_counts"))
@@ -961,6 +966,7 @@ class DashboardView(QWidget):
         post ever published. Reposts (content forwarded in from another
         channel) are skipped — their engagement isn't this channel's."""
         avg_views = self._quality_ref_views()
+        followers = self._quality_followers()
         buckets: dict[tuple, list[float]] = {}
         for r in self._rows:
             # Forwarded in from another channel — not this channel's
@@ -975,7 +981,7 @@ class DashboardView(QWidget):
                 key, _label = period_key_label(dt.year, dt.month, "season")
             else:
                 key = (dt.year, dt.month)
-            score = post_gauge_value(post_score_raw(r, avg_views))
+            score = post_gauge_value(post_score_raw(r, avg_views, followers=followers))
             buckets.setdefault(key, []).append(score)
         return [round(sum(buckets[k]) / len(buckets[k]), 1) if k in buckets else 0
                 for k in period_keys]

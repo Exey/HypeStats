@@ -249,6 +249,7 @@ class CompareChartsView(QWidget):
         from `data["rows"]` — see module docstring for why this can't just
         be summed out of `distributions.monthly` like the other metrics."""
         avg_views = data.get("stats", {}).get("avg_views", 0) or 0
+        followers = int((data.get("info") or {}).get("members", 0) or 0)
         buckets: dict[tuple, list[float]] = {}
         for r in data.get("rows", []) or []:
             try:
@@ -256,7 +257,7 @@ class CompareChartsView(QWidget):
             except ValueError:
                 continue
             key, _label = period_key_label(dt.year, dt.month, self._mode)
-            score = post_gauge_value(post_score_raw(r, avg_views))
+            score = post_gauge_value(post_score_raw(r, avg_views, followers=followers))
             buckets.setdefault(key, []).append(score)
         return [round(sum(buckets[k]) / len(buckets[k]), 1) if k in buckets else 0
                 for k in keys]

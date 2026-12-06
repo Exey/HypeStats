@@ -371,6 +371,7 @@ class FolderStatView(QWidget):
         periods: dict[tuple, dict] = {}
         for ch in self._channels:
             avg_views = _channel_avg_views(ch)
+            followers = int((ch.get("info") or {}).get("members", 0) or 0)
             buckets: dict[tuple, dict] = {}
             for m in ch.get("distributions", {}).get("monthly") or []:
                 count = int(m.get("count", 0) or 0)
@@ -435,9 +436,10 @@ class FolderStatView(QWidget):
                 else:
                     key, _label = _period_key_label(dt.year, dt.month, mode)
                 q_rating.setdefault(key, []).append(
-                    post_gauge_value(post_score_raw(r, avg_views, viral_excess=False)))
+                    post_gauge_value(post_score_raw(r, avg_views, viral_excess=False,
+                                                    followers=followers)))
                 q_display.setdefault(key, []).append(
-                    post_gauge_value(post_score_raw(r, avg_views)))
+                    post_gauge_value(post_score_raw(r, avg_views, followers=followers)))
 
             for key, b in buckets.items():
                 bucket = periods.setdefault(key, {"label": b["label"], "entries": []})

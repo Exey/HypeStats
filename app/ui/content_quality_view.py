@@ -378,7 +378,7 @@ class ContentQualityView(QWidget):
         self.min_followers_combo = QComboBox()
         self.min_followers_combo.setToolTip(self.tr_("cqi_min_followers_hint"))
         self.min_followers_combo.addItem(self.tr_("cqi_min_followers_none"), 0)
-        for n in (100, 300, 500, 1000, 1500, 2000, 3000, 3455):
+        for n in (100, 300, 500, 1000, 1500, 2000, 2500, 3000, 3500, 4000, 5000, 6000, 7000):
             self.min_followers_combo.addItem(self.tr_("cqi_min_followers_n", n=n), n)
         filters.addWidget(self.min_followers_combo)
         # Off by default — a text-only post still has a real ERV% score and
@@ -822,7 +822,8 @@ class ContentQualityView(QWidget):
                     if key != target_key:
                         continue
                 posts.append({"channel": ch, "row": row,
-                             "raw_score": post_score_raw(row, _channel_avg_views(ch))})
+                             "raw_score": post_score_raw(row, _channel_avg_views(ch),
+                                                             followers=_channel_members(ch))})
         posts.sort(key=lambda p: p["raw_score"], reverse=True)
         return posts
 
@@ -980,7 +981,8 @@ class ContentQualityView(QWidget):
                           f"{fmt_int(reactions)}❤️ {fmt_int(forwards)}🔄")
             gauge_value = post_gauge_value(entry["raw_score"])
             tooltip = score_tooltip(self.tr_, label, row, _channel_avg_views(ch),
-                                    entry["raw_score"], gauge_value, fmt_int)
+                                    entry["raw_score"], gauge_value, fmt_int,
+                                    followers=_channel_members(ch))
 
             card.set_data(label, thumb, placeholder, text, gauge_value, counts_text,
                          link, tooltip, media_counts=row.get("media_counts"))
@@ -1454,7 +1456,8 @@ class ContentQualityView(QWidget):
                 dt = _parse_date(row.get("date", ""))
                 if dt is None or not in_period(dt.year, dt.month):
                     continue
-                if round(post_gauge_value(post_score_raw(row, avg_views))) >= POTENTIAL_SCORE:
+                if round(post_gauge_value(post_score_raw(row, avg_views,
+                                                         followers=_channel_members(ch)))) >= POTENTIAL_SCORE:
                     high += 1
             rows_out.append((high, high / count, count, ch))
         if not rows_out:

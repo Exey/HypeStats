@@ -99,8 +99,11 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from .config import config_dir
+from .scoring import post_gauge_value, post_score_raw
 
 logger = logging.getLogger(__name__)
+
+BY_ID_VERSION = 4   # shape of mentions_cache["by_id"] entries, see compute_channel_mentions_cache
 
 
 def mentions_path() -> Path:
@@ -1156,8 +1159,17 @@ def compute_channel_mentions_cache(data: dict, store: MentionsStore,
     Telegram link the same way mentions_view._link_balance_stats_full
     does (see canonical_link_key)."""
     entries = data.get("all_links")
+    pool_only = False
     if entries is None:
-        return None
+        # A checkpoint fetched before `all_links` existed: fall back to the
+        # links of the stored top-N pool (`rows`), so its Ethics is still
+        # computed — from fewer posts than the full history, flagged below.
+        posts_ = data.get("rows") or []
+        if not any("links" in r for r in posts_):
+            return None
+        entries = [{"date": r.get("date"), "id": r.get("id"), "links": r["links"]}
+                   for r in posts_ if r.get("links")]
+        pool_only = True
     own_channel_key = tg_identity_key(data.get("link") or "")
     classes = classify_channel_links(entries, store, name_exceptions, own_channel_key)
     fair = sum(1 for c in classes.values() if c["status"] == "fair")
@@ -1168,17 +1180,65 @@ def compute_channel_mentions_cache(data: dict, store: MentionsStore,
     posts = data.get("rows") or []
     no_link_count = 0
     names_total = linked_total = 0
+    by_id: dict[str, list] = {}
+    credit_posts = mention_posts = 0
     if posts:
         all_names = extract_all_names_per_post(posts, store, name_exceptions)
         name_hits: set[str] = set()
         linked_names: set[str] = set()
+        id_by_identity = {normalize_row_identity(r.get("id") or "").casefold(): r["id"]
+                          for r in store.rows if (r.get("id") or "").strip()}
+        id_by_name: dict[str, str | None] = {}
+        avg_views = float((data.get("stats") or {}).get("avg_views_recent")
+                          or (data.get("stats") or {}).get("avg_views", 0) or 0)
+        followers = int((data.get("info") or {}).get("members", 0) or 0)
         for post, names in zip(posts, all_names):
             links = normalize_links(post.get("links"))
             name_hits.update(names)
             for name, _link in name_link_matches(names, links):
                 linked_names.add(name)
+            # Who this post mentions, as mentions.md ids: a name found in its
+            # text that resolves to a row, or a t.me link to a row's channel
+            # (never the channel's own link). `occurrences` per id counts each
+            # such name/link once, `posts` once per post.
+            occurrences: dict[str, int] = {}
+            for name in names:
+                if name not in id_by_name:
+                    row = store.find_row(name)
+                    id_by_name[name] = row["id"] if row else None
+                rid = id_by_name[name]
+                if rid:
+                    occurrences[rid] = occurrences.get(rid, 0) + 1
+            for link in links:
+                key = tg_identity_key(link["url"])
+                if key is None or key == own_channel_key:
+                    continue
+                rid = id_by_identity.get(key.casefold())
+                if rid:
+                    occurrences[rid] = occurrences.get(rid, 0) + 1
+            # A "credit post": any post with a name found in its text (NER,
+            # dictionary or caption rule) or a resolved link — i.e. a post
+            # that credits/mentions someone at all. Every post counted as a
+            # mention is one, so this is >= the posts that mention a
+            # mentions.md id.
+            if names or occurrences:
+                credit_posts += 1
+            if occurrences:
+                gauge = post_gauge_value(post_score_raw(post, avg_views, followers=followers))
+                counted = False
+                for rid, n in occurrences.items():
+                    if own_channel_key and normalize_row_identity(rid).casefold() == own_channel_key.casefold():
+                        continue   # a channel naming itself isn't a mention of "her"
+                    counted = True
+                    entry = by_id.setdefault(rid, [0, 0, 0.0, []])
+                    entry[0] += 1
+                    entry[1] += n
+                    entry[2] += gauge
+                    entry[3].append(post.get("id"))
+                mention_posts += counted
         no_link_count = len(name_hits - linked_names)
         names_total, linked_total = len(name_hits), len(linked_names)
+        by_id = {rid: [e[0], e[1], round(e[2], 1), e[3]] for rid, e in by_id.items()}
     fairness_pct = apply_no_link_penalty(fairness_pct, no_link_count, fair)
 
     seen: dict[str, bool] = {}
@@ -1202,6 +1262,20 @@ def compute_channel_mentions_cache(data: dict, store: MentionsStore,
         # Distinct names found in the stored posts' text, and how many of
         # them sit next to a link — the Config Lean-refresh "Mentions" column.
         "names": names_total, "linked": linked_total,
+        # mentions.md id -> [posts mentioning it, total mentions, sum of those
+        # posts' quality gauge] — the Folders & Tags Mentions blocks (see
+        # app.mentions_stats), plus the ids of those posts (links for the
+        # Most mentioned block's list). "mentions" is the number of posts that mention anyone (so never more than "credit_posts");
+        # "by_id_v" marks the entry shape — a cache without it predates the
+        # post ids and counts as not calculated.
+        "by_id": by_id, "mentions": mention_posts,
+        "by_id_v": BY_ID_VERSION,
+        # True when Ethics came from the stored top-N pool's links only (the
+        # checkpoint has no full-history `all_links`).
+        "pool_only": pool_only,
+        # Posts crediting a person (see above) out of all stored posts — the
+        # Ethics block's "Credit posts" column.
+        "credit_posts": credit_posts, "posts_total": len(posts),
     }
 
 

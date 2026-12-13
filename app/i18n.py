@@ -93,6 +93,58 @@ EN = {
                                     "else.",
     "folder_assign_all_label": "Assign every channel to:",
     "folder_assign_all_btn": "Assign all",
+    "folder_danger_zone": "Danger zone",
+    "folder_danger_title": "Are you sure?",
+    "folder_assign_all_sure": "Are you sure?\n\nAll {count} channels will be moved into "
+                              "“{folder}” and lose the folder they are in now. This "
+                              "can't be undone.",
+    "mstats_calc_btn": "Calculate",
+    "mstats_calc_hint": "Calculate and cache the mention stats for the channels "
+                        "in this folder that don't have them yet (names are "
+                        "searched in every stored post — can take a while).",
+    "mstats_all_done": "Every channel in this folder is already calculated.",
+    "mstats_all_folders": "All folders",
+    "mstats_status": "{done} of {total} channels calculated.",
+    "mstats_missing": "{n} not calculated yet — press Calculate.",
+    "mstats_most_title": "Most mentioned",
+    "mstats_most_hint": "Every mentions.md id named in a post's text or linked "
+                        "by t.me, with how many channels mention it, the "
+                        "channel that mentions it most (mentions) and the "
+                        "average quality score of the posts that mention it — "
+                        "its own channel excluded. Click a header to sort.",
+    "mstats_col_id": "id",
+    "mstats_col_check": "",
+    "mstats_col_links": "",
+    "mstats_open_tip": "Click the id to open {url}",
+    "mstats_links_tip": "List of posts mentioning her, with links",
+    "mstats_links_title": "Mentions of {id}",
+    "mstats_links_copy": "Copy",
+    "mstats_links_close": "Close",
+    "mstats_links_copied": "Copied to the clipboard.",
+    "mstats_refresh_btn": "Refresh",
+    "mstats_refresh_hint": "Recalculate the mention stats of the ticked channels (even if cached).",
+    "mstats_refresh_none": "Tick the channels to refresh first (Shift-click ticks a range).",
+    "mstats_col_channels": "Channels",
+    "mstats_col_top_channel": "Top channel (mentions)",
+    "mstats_col_avg_score": "Avg score",
+    "mstats_model_tip": "{posts} posts, {mentions} mentions in total",
+    "mstats_top_tip": "The channel with the most mentions of her; sorted by that count.",
+    "mstats_ethics_title": "Ethics",
+    "mstats_ethics_hint": "Per channel: Ethics score, distinct names found in its "
+                          "posts, credit posts, mentions (posts naming "
+                          "someone from mentions.md, by text or link), the id named in the most posts and "
+                          "the id with the highest total count. Click a header "
+                          "to sort.",
+    "mstats_col_channel": "Channel",
+    "mstats_col_ethics": "Ethics",
+    "mstats_col_names": "Found names",
+    "mstats_col_mentions": "Mentions",
+    "mstats_col_credit": "Credit posts",
+    "mstats_credit_tip": "Posts with at least one name found in the text (credits) or a resolved link — count and share of all stored posts. Always at least the Mentions count; sorted by the count.",
+    "mstats_col_most_mentioned": "Most mentioned (id)",
+    "mstats_col_most_frequent": "Most frequent id",
+    "mstats_most_tip": "The id named in the most distinct posts (count = posts); sorted by that count.",
+    "mstats_freq_tip": "The id with the highest total mentions — a post can name her more than once; sorted by that count.",
     "folder_assign_all_hint": "Move every tracked channel into this folder, "
                               "replacing any folder it's currently in.",
     "folder_assign_all_confirm": "Move all {count} channels into "
@@ -616,6 +668,10 @@ EN = {
                   "checkpoint and added to the sidebar.",
     "fetch_channel": "Channel ID or @username",
     "fetch_channel_placeholder": "@durov or -1001234567890",
+    "fetch_status_new": "Not in the database yet — a fetch will add it.",
+    "fetch_status_have": "In the database: {title} — {when}. A fetch updates it.",
+    "fetch_status_date": "updated {date} ({days} d ago)",
+    "fetch_status_unknown_date": "update date unknown",
     "caps_title": "Followers Caps",
     "caps_help": "Limits that depend on a channel's follower count. Saved as "
                  "you change them; used by the Folders MD export and the "
@@ -1007,6 +1063,58 @@ RU = {
                                     "остальное не трогает.",
     "folder_assign_all_label": "Назначить все каналы в:",
     "folder_assign_all_btn": "Назначить все",
+    "folder_danger_zone": "Опасная зона",
+    "folder_danger_title": "Вы уверены?",
+    "folder_assign_all_sure": "Вы уверены?\n\nВсе каналы ({count}) будут перемещены в "
+                              "«{folder}» и потеряют текущую папку. Это нельзя "
+                              "отменить.",
+    "mstats_calc_btn": "Рассчитать",
+    "mstats_calc_hint": "Рассчитать и сохранить статистику упоминаний для каналов "
+                        "этой папки, у которых её ещё нет (имена ищутся во всех "
+                        "сохранённых постах — может занять время).",
+    "mstats_all_done": "Все каналы этой папки уже рассчитаны.",
+    "mstats_all_folders": "Все папки",
+    "mstats_status": "Рассчитано каналов: {done} из {total}.",
+    "mstats_missing": "Не рассчитано: {n} — нажмите «Рассчитать».",
+    "mstats_most_title": "Чаще всего упоминают",
+    "mstats_most_hint": "Каждый id из mentions.md, названный в тексте поста или "
+                        "по ссылке t.me: в скольких каналах его упоминают, какой "
+                        "канал упоминает чаще всего (упоминаний) и средняя оценка "
+                        "постов с упоминанием — её собственный канал не "
+                        "учитывается. Нажмите на заголовок для сортировки.",
+    "mstats_col_id": "id",
+    "mstats_col_check": "",
+    "mstats_col_links": "",
+    "mstats_open_tip": "Нажмите на id, чтобы открыть {url}",
+    "mstats_links_tip": "Список постов с упоминаниями и ссылки на них",
+    "mstats_links_title": "Упоминания {id}",
+    "mstats_links_copy": "Копировать",
+    "mstats_links_close": "Закрыть",
+    "mstats_links_copied": "Скопировано в буфер обмена.",
+    "mstats_refresh_btn": "Обновить",
+    "mstats_refresh_hint": "Пересчитать статистику упоминаний отмеченных каналов (даже если она уже сохранена).",
+    "mstats_refresh_none": "Сначала отметьте каналы для обновления (Shift — выделить диапазон).",
+    "mstats_col_channels": "Каналов",
+    "mstats_col_top_channel": "Топ-канал (упоминаний)",
+    "mstats_col_avg_score": "Ср. оценка",
+    "mstats_model_tip": "постов: {posts}, всего упоминаний: {mentions}",
+    "mstats_top_tip": "Канал с наибольшим числом упоминаний; сортировка по этому числу.",
+    "mstats_ethics_title": "Этика",
+    "mstats_ethics_hint": "По каналам: оценка Этики, найденные в постах разные "
+                          "имена, посты с кредитом, упоминания (посты, называющие "
+                          "кого-то из mentions.md по имени или ссылке), id в наибольшем числе постов и id с "
+                          "наибольшим общим числом упоминаний. Нажмите на "
+                          "заголовок для сортировки.",
+    "mstats_col_channel": "Канал",
+    "mstats_col_ethics": "Этика",
+    "mstats_col_names": "Найдено имён",
+    "mstats_col_mentions": "Упоминаний",
+    "mstats_col_credit": "Постов с кредитом",
+    "mstats_credit_tip": "Посты, где в тексте найдено хотя бы одно имя (кредит) или есть сопоставленная ссылка — число и доля от всех сохранённых постов. Не меньше, чем «Упоминаний»; сортировка по числу.",
+    "mstats_col_most_mentioned": "Больше всего постов (id)",
+    "mstats_col_most_frequent": "Самый частый id",
+    "mstats_most_tip": "id, названный в наибольшем числе разных постов (число = постов); сортировка по нему.",
+    "mstats_freq_tip": "id с наибольшим общим числом упоминаний — в одном посте может быть несколько; сортировка по нему.",
     "folder_assign_all_hint": "Переместить все отслеживаемые каналы в эту "
                               "папку, заменив текущую папку у каждого.",
     "folder_assign_all_confirm": "Переместить все {count} каналов в "
@@ -1532,6 +1640,10 @@ RU = {
                   "панель.",
     "fetch_channel": "ID канала или @username",
     "fetch_channel_placeholder": "@durov или -1001234567890",
+    "fetch_status_new": "Ещё нет в базе — загрузка добавит канал.",
+    "fetch_status_have": "Есть в базе: {title} — {when}. Загрузка обновит его.",
+    "fetch_status_date": "обновлён {date} ({days} дн. назад)",
+    "fetch_status_unknown_date": "дата обновления неизвестна",
     "caps_title": "Лимиты по подписчикам",
     "caps_help": "Ограничения, зависящие от числа подписчиков канала. "
                  "Сохраняются сразу; используются в экспорте папок в MD и в "

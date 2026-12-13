@@ -213,7 +213,9 @@ The **Folders** and **Tags** cards sit at the top:
 
 - **Folders** — user-defined colored groups, managed in-app. Assign channels
   from the sidebar's right-click menu, the dashboard's folder button, or the
-  "assign every channel to a folder" bulk action here. The sidebar can group
+  "assign every channel to a folder" bulk action here (under a red **Danger
+  zone** subtitle; it asks "Are you sure?" with a Yes/No warning, default No).
+  The sidebar can group
   and sort by folder. Also here: a **Markdown export** (one row per channel,
   optionally with per-period Rating / Views / Viral share, plus an **Ethics**
   column; the Rating carries a [year-over-year activity-decline
@@ -233,6 +235,29 @@ The **Folders** and **Tags** cards sit at the top:
   their **Link report** / **Mentions report** tables (the same ones the
   Mentions view's own popups show) into one `link_report_all.md` /
   `mentions_report_all.md`, each channel under its own `## <title>` heading.
+  Under the buttons two more blocks, each with a folder selector (or all
+  channels), a **Calculate** button and a table that scrolls inside the card;
+  **every column sorts on a header click**. A *mention* is a name in the post
+  text that resolves to a `mentions.md` row, or a `t.me` link to her channel;
+  a channel's own id and links to the post's own channel are ignored.
+  - **Most mentioned** — per `mentions.md` id: how many channels mention it,
+    the top channel (with its mention count) and the average Post Quality of
+    the posts mentioning it. A public `@username` id is a link that opens the
+    channel; the 🔗 icon at the end of the row opens a plain-text list of the
+    mentioning posts' links (grouped by channel) with a **Copy** button.
+  - **Ethics** — opens on the `photographers` folder (else the first one). Per channel: Ethics %, distinct names found, **Credit posts** (posts with at least one name found in the text, or a resolved link — count and share of all stored posts), **Mentions** (posts that name someone from `mentions.md`, so never more than Credit posts), 
+    the id named in the most distinct posts, and the id with the most
+    mentions overall. Tick channels (Shift-click ticks a range) and press
+    **Refresh** to recompute them even if cached; channels not calculated yet
+    still show the Ethics % / names from their older cache.
+
+  Both tables show 20 rows and scroll.
+
+  Results are cached in each checkpoint (`mentions_cache.by_id`); **Calculate**
+  only processes channels that don't have it yet (it needs the API fields
+  filled in, like the other batch jobs, and switches to Config to show the
+  log). Code: `app/mentions_stats.py` (Qt-free) and
+  `app/ui/mentions_stats_cards.py`.
 
 Below that, for one folder and one period (monthly / seasonal / half-year /
 rolling-year window): **periodic stats** — per-channel views / shares /
@@ -505,7 +530,9 @@ main.py` in an activated venv), then:
    path.
 2. In **Fetch a channel**, enter a channel by `@username`, `t.me` link, or
    `-100…` ID, choose how many top posts to keep per metric and the period of
-   analysis, and (optionally) enable public-repost lookup.
+   analysis, and (optionally) enable public-repost lookup. A line under the
+   field says as you type whether that channel is already in the database
+   (with its title and last-update date) or not.
 3. Click **Fetch & analyze**. The channel appears in the sidebar with its
    dashboard; **Refresh** for a lean (incremental) update, **Export** to
    save a Markdown report, **Remove** to drop it.
@@ -567,6 +594,7 @@ app/
 ├── folders.py              # folder definitions + channel assignments
 ├── tags.py                 # tag taxonomy loaded from a Markdown table
 ├── mentions.py              # mentions.md store (app-owned, live-edited) + NER extraction
+├── mentions_stats.py        # Most mentioned / Ethics tables from cached per-id mention counts (Qt-free)
 ├── cross_mentions.py       # cross-channel link matching (Mutual PR's Channel links card)
 ├── activity.py             # year-over-year channel activity trend
 ├── periods.py              # month/season/rolling-year period-key helpers
@@ -599,6 +627,7 @@ app/
     ├── content_quality_view.py # High-Quality Posts grid
     ├── mutual_pr_view.py      # ad-swap follower-gain forecast table
     ├── ad_campaign_view.py    # Ad Campaign: inputs row, plan tiles, best posts, recommendations, timeline
+    ├── mentions_stats_cards.py # Folders & Tags → Mentions: sortable Most mentioned + Ethics tables
     ├── folder_search_view.py  # Folder Search: header + 2-3 column result cards with highlighted full text
     ├── ad_gantt.py            # native QPainter Gantt used by the Ad Campaign view
     ├── folder_dialog.py       # folder manager dialog

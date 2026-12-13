@@ -107,6 +107,7 @@ class MainWindow(QMainWindow):
         self.config_view.tags_changed.connect(self._on_folders_changed)
         self.config_view.checkpoints_changed.connect(self._on_checkpoints_changed)
         self.config_view.worker_started.connect(self._show_config)
+        self.config_view.back_to_folder_stat.connect(self._show_folder_stat)
         self.config_view.theme_change_requested.connect(self._switch_theme)
         self.config_view.zoom_change_requested.connect(self._switch_zoom)
         self.config_view.accent_change_requested.connect(self._switch_accent)

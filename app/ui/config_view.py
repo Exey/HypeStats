@@ -37,12 +37,14 @@ from ..tools.channel_stat import run_channel_stat
 from ..tools.comments_refresh import run_comments_refresh
 from ..tools.lean_refresh import run_lean_refresh, run_recent_refresh
 from ..tools.mentions_export import (
+    run_mentions_stats_calculate,
     run_fairness_calculate, run_link_report_export, run_mentions_report_export,
 )
 from ..tools.mentions_refresh import run_mentions_refresh
 from ..worker import CheckLoginWorker, ToolWorker
 from .dashboard_view import fmt_int
 from .folder_dialog import FolderManagerDialog
+from .mentions_stats_cards import EthicsCard, MostMentionedCard
 from .qr_login_dialog import QrLoginDialog
 from .theme import ACCENT_PRESETS, COLORS, ZOOM_LEVELS, default_accent, fs
 from .widgets import Card, SectionCard
@@ -85,6 +87,7 @@ class ConfigView(QWidget):
     folders_changed = Signal()
     tags_changed = Signal()
     checkpoints_changed = Signal()   # a folder's checkpoints were updated in place
+    back_to_folder_stat = Signal()   # a Mentions-block job finished — return to Folders & Tags
     worker_started = Signal()        # a background job began — bring this screen up
     theme_change_requested = Signal(str)  # "system" | "light" | "dark" | "black"
     zoom_change_requested = Signal(str)   # "small" | "standard" | "large"
@@ -170,6 +173,7 @@ class ConfigView(QWidget):
                            self.lean_selected_all_btn,
                            self.mentions_oldest_btn, self.mentions_selected_btn,
                            self.export_link_report_btn, self.export_mentions_report_btn,
+                           self.most_mentioned_card.calc_btn, self.ethics_card.calc_btn, self.ethics_card.refresh_btn,
                            self.folders_export_md_btn]
 
     def _connection_card(self) -> Card:
@@ -370,6 +374,14 @@ class ConfigView(QWidget):
         self.channel_edit.setPlaceholderText(self.tr_("fetch_channel_placeholder"))
         self.channel_edit.setClearButtonEnabled(True)
         card.body.addWidget(self.channel_edit)
+        # Whether the typed channel is already tracked, and when it was last
+        # fetched (see _update_channel_status).
+        self.channel_status_lbl = QLabel("")
+        self.channel_status_lbl.setObjectName("hint")
+        self.channel_status_lbl.setWordWrap(True)
+        card.body.addWidget(self.channel_status_lbl)
+        self.channel_edit.textChanged.connect(lambda _t: self._update_channel_status())
+        self._update_channel_status()
 
         self.fetch_form = QFormLayout()
         self.fetch_form.setSpacing(10)
@@ -603,6 +615,9 @@ class ConfigView(QWidget):
         # of assigning them one by one from the sidebar's right-click menu —
         # handy right after creating a folder for a batch of channels
         # that were all fetched before any folders existed.
+        self.danger_lbl = QLabel(self.tr_("folder_danger_zone"))
+        self.danger_lbl.setStyleSheet(f"color: {COLORS['hot']}; font-weight: 700;")
+        card.body.addWidget(self.danger_lbl)
         assign_all_row = QHBoxLayout()
         self.assign_all_lbl = QLabel(self.tr_("folder_assign_all_label"))
         assign_all_row.addWidget(self.assign_all_lbl)
@@ -685,6 +700,14 @@ class ConfigView(QWidget):
         self.export_mentions_report_btn.clicked.connect(self._on_export_mentions_report_clicked)
         btn_row.addWidget(self.export_mentions_report_btn)
         card.body.addLayout(btn_row)
+
+        # Two sub-blocks under the buttons — see app.ui.mentions_stats_cards.
+        self.most_mentioned_card = MostMentionedCard(
+            self.i18n, self.folder_store, self.channel_store, self.mentions_stats_calculate)
+        card.body.addWidget(self.most_mentioned_card)
+        self.ethics_card = EthicsCard(
+            self.i18n, self.folder_store, self.channel_store, self.mentions_stats_calculate)
+        card.body.addWidget(self.ethics_card)
 
         self.mentions_export_empty_lbl = QLabel(self.tr_("folder_list_empty"))
         self.mentions_export_empty_lbl.setObjectName("hint")
@@ -931,7 +954,33 @@ class ConfigView(QWidget):
         follows the clicked column header (see refresh_lean_list)."""
         return sorted(self.channel_store.list(), key=lambda d: d.get("fetched_at") or "")
 
+    def _update_channel_status(self) -> None:
+        """Under the Fetch card's channel field: "In the database: <title>,
+        updated <date> (N days ago)" or "Not in the database yet"; blank
+        while the field is empty."""
+        text = self.channel_edit.text().strip()
+        if not text:
+            self.channel_status_lbl.setText("")
+            return
+        found = self.channel_store.lookup(text)
+        if found is None:
+            self.channel_status_lbl.setText(self.tr_("fetch_status_new"))
+            self.channel_status_lbl.setStyleSheet(f"color: {COLORS['muted']};")
+            return
+        stamp = found.get("fetched_at") or ""
+        when = self.tr_("fetch_status_unknown_date")
+        try:
+            dt = datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc).astimezone()
+            days = (datetime.now(timezone.utc) - dt).days
+            when = self.tr_("fetch_status_date", date=dt.strftime("%Y-%m-%d %H:%M"), days=max(days, 0))
+        except ValueError:
+            pass
+        self.channel_status_lbl.setText(self.tr_(
+            "fetch_status_have", title=found.get("title") or found.get("key", ""), when=when))
+        self.channel_status_lbl.setStyleSheet(f"color: {COLORS['accent']};")
+
     def refresh_lean_list(self) -> None:
+        self._update_channel_status()
         folder_names = {f["id"]: f["name"] for f in self.folder_store.list_folders()}
         folder_of = {ch["key"]: folder_names.get(
             self.folder_store.folder_for_channel(ch["key"]), "")
@@ -1206,6 +1255,9 @@ class ConfigView(QWidget):
         QMessageBox.information(self, self.tr_("app_title"), self.tr_("tag_load_md_done", n=n))
 
     def refresh_folders_list(self) -> None:
+        if hasattr(self, "most_mentioned_card"):
+            self.most_mentioned_card.refresh()
+            self.ethics_card.refresh()
         current_mentions_folder_id = self.mentions_folder_combo.currentData()
         self.mentions_folder_combo.blockSignals(True)
         self.mentions_folder_combo.clear()
@@ -1779,6 +1831,7 @@ class ConfigView(QWidget):
         self.fetch_help_lbl.setText(self.tr_("fetch_help"))
         self.channel_lbl.setText(self.tr_("fetch_channel"))
         self.channel_edit.setPlaceholderText(self.tr_("fetch_channel_placeholder"))
+        self._update_channel_status()
         lbl = self.fetch_form.labelForField(self.period_combo)
         if lbl:
             lbl.setText(self.tr_("fetch_period"))
@@ -1819,6 +1872,9 @@ class ConfigView(QWidget):
         self.refresh_mentions_btn.setToolTip(self.tr_("folder_mentions_refresh_hint"))
         self.refresh_comments_btn.setText(self.tr_("folder_comments_refresh_btn"))
         self.refresh_comments_btn.setToolTip(self.tr_("folder_comments_refresh_hint"))
+        self.danger_lbl.setText(self.tr_("folder_danger_zone"))
+        self.most_mentioned_card.retranslate()
+        self.ethics_card.retranslate()
         self.assign_all_lbl.setText(self.tr_("folder_assign_all_label"))
         self.assign_all_btn.setText(self.tr_("folder_assign_all_btn"))
         self.assign_all_btn.setToolTip(self.tr_("folder_assign_all_hint"))
@@ -2146,10 +2202,14 @@ class ConfigView(QWidget):
                                     self.tr_("folder_assign_all_none"))
             return
         folder_name = self.assign_all_combo.currentText()
-        reply = QMessageBox.question(
-            self, self.tr_("app_title"),
-            self.tr_("folder_assign_all_confirm", count=len(keys), folder=folder_name))
-        if reply != QMessageBox.StandardButton.Yes:
+        # A warning, not a plain question: this overwrites every channel's
+        # current folder. Default button is No.
+        box = QMessageBox(QMessageBox.Icon.Warning, self.tr_("folder_danger_title"),
+                          self.tr_("folder_assign_all_sure", count=len(keys), folder=folder_name),
+                          QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, self)
+        box.setDefaultButton(QMessageBox.StandardButton.No)
+        box.setEscapeButton(QMessageBox.StandardButton.No)
+        if box.exec() != QMessageBox.StandardButton.Yes:
             return
         self.folder_store.assign_all(folder_id, keys)
         self.refresh_folders_list()
@@ -2301,6 +2361,51 @@ class ConfigView(QWidget):
         self.progress.setRange(0, 0)
         self.worker.start()
         return True
+
+    def mentions_stats_calculate(self, keys: list[str], force: bool = False) -> bool:
+        """Calculate (and cache) the per-id mention stats + Ethics for `keys`
+        — the Mentions blocks' Calculate buttons (tools.mentions_export.
+        run_mentions_stats_calculate). Local computation, run on the shared
+        worker like every other batch job here. True if a worker started."""
+        keys = [k for k in keys if k]
+        if not keys:
+            return False
+        self._store_fields()
+        if not self._has_conn():
+            # Local computation, but every batch job here goes through
+            # ToolWorker, which signs in to Telegram first.
+            QMessageBox.warning(self, self.tr_("app_title"), self.tr_("missing_conn"))
+            return False
+        if self.is_running():
+            QMessageBox.warning(self, self.tr_("app_title"), self.tr_("worker_running"))
+            return False
+        self.log_view.clear()
+        conn = {"api_id": self.cfg.get("API_ID").strip(), "api_hash": self.cfg.get("API_HASH").strip(),
+                "phone": self.cfg.get("PHONE_NUMBER").strip(), "session": self.cfg.session_path()}
+        self.worker = ToolWorker(run_mentions_stats_calculate, {"keys": keys, "force": force}, conn, parent=self)
+        self.worker.sig_log.connect(self._append_log)
+        self.worker.sig_progress.connect(self._on_progress)
+        self.worker.sig_ask.connect(self._on_ask)
+        self.worker.sig_done.connect(self._on_mentions_stats_done)
+        self._set_busy(True)
+        self.progress.setRange(0, 0)
+        self.worker.start()
+        return True
+
+    def _on_mentions_stats_done(self, ok: bool, msg: str) -> None:
+        self._set_busy(False)
+        if self.progress.maximum() == 0:
+            self.progress.setRange(0, 1)
+            self.progress.setValue(1 if ok else 0)
+        self.worker = None
+        if not ok:
+            self._append_log(self.tr_("done_fail", msg=msg))
+        # Channels are saved as each finishes, so resync even after a stop.
+        self.checkpoints_changed.emit()
+        self.most_mentioned_card.refresh()
+        self.ethics_card.refresh()
+        if ok:   # the job was started from those cards: go back to them (a failure stays on the log)
+            self.back_to_folder_stat.emit()
 
     def _on_refresh_mentions_done(self, ok: bool, msg: str) -> None:
         self._set_busy(False)

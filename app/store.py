@@ -17,6 +17,7 @@ import time
 from pathlib import Path
 
 from .config import config_dir
+from .mentions import BY_ID_VERSION
 
 SCHEMA = 1
 
@@ -125,6 +126,12 @@ class ChannelStore:
                 # channel's post links, and what that left in the cache
                 # (distinct names found / how many of them are linked).
                 "mentions_refreshed_at": data.get("mentions_refreshed_at", ""),
+                "mentions_by_id": ((data.get("mentions_cache") or {}).get("by_id")
+                                   if (data.get("mentions_cache") or {}).get("by_id_v") == BY_ID_VERSION else None),
+                "mentions_total": (data.get("mentions_cache") or {}).get("mentions"),
+                "mentions_fairness": (data.get("mentions_cache") or {}).get("fairness_pct"),
+                "mentions_credit_posts": (data.get("mentions_cache") or {}).get("credit_posts"),
+                "mentions_posts_total": (data.get("mentions_cache") or {}).get("posts_total"),
                 "mentions_names": (data.get("mentions_cache") or {}).get("names"),
                 "mentions_linked": (data.get("mentions_cache") or {}).get("linked"),
                 "mentions_calculated": bool(
@@ -139,6 +146,29 @@ class ChannelStore:
             path.unlink()
             return True
         return False
+
+    def lookup(self, channel: str) -> dict | None:
+        """The list() summary of the tracked checkpoint that a typed
+        link/@username/-100… id points at, or None — by its key (what a
+        fetch of it would be saved under), else by username, else by the
+        channel's own numeric id."""
+        text = str(channel).strip()
+        if not text:
+            return None
+        key = channel_key(text)
+        digits = key if key.isdigit() else ""
+        summaries = self.list()
+        for s in summaries:
+            if s.get("key") == key:
+                return s
+        for s in summaries:
+            if (s.get("username") or "").lower() == key:
+                return s
+        if digits:
+            for s in summaries:
+                if str(s.get("channel_id") or "") == digits:
+                    return s
+        return None
 
     def find_by_channel_id(self, channel_id: int | None) -> str | None:
         """The key of whichever tracked checkpoint already carries this

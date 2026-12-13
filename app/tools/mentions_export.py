@@ -23,7 +23,7 @@ import time
 
 from ..mentions import (
     MentionsStore, NameExceptions, cache_channel_mentions, classify_channel_links,
-    compute_channel_mentions_cache, extract_all_names_per_post,
+    BY_ID_VERSION, compute_channel_mentions_cache, extract_all_names_per_post,
     mentions_cache_calculated, name_link_matches, normalize_links, tg_identity_key,
 )
 from ..store import ChannelStore
@@ -239,4 +239,51 @@ async def run_fairness_calculate(client, p: dict, ctx) -> str:
         return "cancelled"
     ctx.log(f"Calculated Ethics for {done}/{total} channel(s) "
             f"({skipped} already cached, skipped).")
+    return "ok"
+
+
+async def run_mentions_stats_calculate(client, p: dict, ctx) -> str:
+    """p: {"keys": [ChannelStore key, ...], "force": bool}. Calculates and caches
+    `data["mentions_cache"]` (Ethics plus the per-id mention stats, see
+    app.mentions.compute_channel_mentions_cache) for every key whose cache is
+    missing or predates the per-id stats (`by_id`) — the Folders & Tags
+    Mentions blocks' Calculate button. A channel already calculated with
+    them is skipped, so re-running is cheap. Local computation only (see
+    run_link_report_export re: the unused `client`)."""
+    keys = p.get("keys") or []
+    force = bool(p.get("force"))   # the Ethics block's Refresh: redo even if cached
+    store = ChannelStore()
+    mentions_store = MentionsStore()
+    name_exceptions = NameExceptions()
+    total = len(keys)
+    ctx.log(f"Calculating mention stats for {total} channel(s)…")
+    done = skipped = 0
+    for i, key in enumerate(keys, 1):
+        if ctx.cancelled():
+            break
+        data = store.load(key)
+        if not data:
+            ctx.progress(i, total)
+            continue
+        title = data.get("title") or key
+        if not force and (data.get("mentions_cache") or {}).get("by_id_v") == BY_ID_VERSION:
+            skipped += 1
+            ctx.progress(i, total)
+            continue
+        t0 = time.monotonic()
+        cache = compute_channel_mentions_cache(data, mentions_store, name_exceptions)
+        if cache is None:
+            ctx.log(f"  {title}: not enough data to calculate.")
+        else:
+            cache_channel_mentions(data, cache)
+            store.save(data)
+            done += 1
+            pct = cache["fairness_pct"]
+            ctx.log(f"  {title}: Ethics {'—' if pct is None else f'{pct}%'}"
+                    f"{' (stored posts only)' if cache.get('pool_only') else ''}, "
+                    f"{cache['mentions']} post(s) with mentions ({time.monotonic() - t0:.1f}s).")
+        ctx.progress(i, total)
+    if ctx.cancelled():
+        return "cancelled"
+    ctx.log(f"Calculated {done}/{total} channel(s) ({skipped} already had them).")
     return "ok"

@@ -44,11 +44,16 @@ EMPTY_PROFILE = {f: "" for f in FIELDS}
 #   hq_followers_caps    High-Quality Posts, Top 50+: [[under N followers,
 #                        max posts], ...] — the most posts one channel adds,
 #                        by its size; a channel above the last row is uncapped.
+#   rating_modifiers     {"@username or id": +/- Rating points} — a hand-set
+#                        correction added to that channel's Rating (see
+#                        app.rating.rating_adjustment); edited on Folders &
+#                        Tags -> Folders.
 CAP_DEFAULTS: dict = {
     "followers_min": 3460,
     "top_places": 30,
     "hq250_small_posts": 4,
     "hq_followers_caps": [[2000, 5], [3000, 6], [4000, 7], [5000, 8], [7000, 9]],
+    "rating_modifiers": {},
 }
 # (min, max) of each scalar cap, as the settings card allows.
 CAP_LIMITS: dict = {
@@ -127,6 +132,11 @@ class Config:
         [threshold, posts] int pairs, sorted by threshold), else the default."""
         default = CAP_DEFAULTS[key]
         value = self.caps.get(key, default)
+        if key == "rating_modifiers":
+            try:
+                return {str(k): int(v) for k, v in dict(value).items() if str(k).strip()}
+            except (TypeError, ValueError):
+                return {}
         try:
             if key == "hq_followers_caps":
                 lo_t, hi_t = HQ_CAP_THRESHOLD_LIMITS

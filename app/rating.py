@@ -251,6 +251,68 @@ def _capped_reach(views: float, per_post: float, median_posts: float) -> float:
     return math.log10(max(min(views, ceiling), 1.0))
 
 
+# ---------------------------------------------------------------- adjustments
+# Hand-set corrections and caps to a channel's final Rating, in Rating
+# *points* (the 0-1 score shown with 3 decimals, so 100 points = 0.100).
+#
+#  - Custom modifiers: per-channel +/- points set on Config -> Folders &
+#    Tags -> Folders ("Rating modifiers"), keyed by @username / id.
+#  - Small-channel cap: a channel under SMALL_CHANNEL_FOLLOWERS followers
+#    can't rate above SMALL_CHANNEL_RATING_CAP, whatever its numbers (applied
+#    last, after the modifiers).
+SMALL_CHANNEL_FOLLOWERS = 5000
+SMALL_CHANNEL_RATING_CAP = 0.350
+
+_custom_modifiers: dict[str, int] = {}
+
+
+def normalize_channel_id(text: str) -> str:
+    """Lower-case id/username a modifier is keyed by: "@MsHolly124",
+    "t.me/msholly124" and "msholly124" are one channel; -100… ids lose the
+    prefix."""
+    v = str(text or "").strip().lower()
+    for prefix in ("https://", "http://"):
+        if v.startswith(prefix):
+            v = v[len(prefix):]
+    for prefix in ("www.", "t.me/c/", "t.me/"):
+        if v.startswith(prefix):
+            v = v[len(prefix):]
+    v = v.split("/")[0].split("?")[0].lstrip("@")
+    if v.startswith("-100") and v[4:].isdigit():
+        v = v[4:]
+    return v.lstrip("-")
+
+
+def set_custom_modifiers(modifiers: dict[str, int]) -> None:
+    """Install the current per-channel modifiers ({id/username: points})."""
+    _custom_modifiers.clear()
+    _custom_modifiers.update({normalize_channel_id(k): int(v) for k, v in (modifiers or {}).items()
+                              if normalize_channel_id(k)})
+
+
+def custom_modifier(data: dict) -> int:
+    """The hand-set points for this checkpoint's channel (0 if none),
+    matched by its key, @username or numeric Telegram id."""
+    if not _custom_modifiers:
+        return 0
+    info = data.get("info") or {}
+    for ident in (data.get("key"), data.get("username"), info.get("id"), data.get("channel")):
+        norm = normalize_channel_id(ident) if ident else ""
+        if norm and norm in _custom_modifiers:
+            return _custom_modifiers[norm]
+    return 0
+
+
+def rating_adjustment(data: dict) -> float:
+    """The hand-set correction to add to this channel's 0-1 Rating score
+    (negative = cut), in score units (points / 1000)."""
+    return custom_modifier(data) / 1000.0
+
+
+def followers_of(data: dict) -> int:
+    return int((data.get("info") or {}).get("members", 0) or 0)
+
+
 def score_entries(entries: list[dict]) -> None:
     """Fill in a `score` key (0-1) on each entry in place — see module
     docstring for the formula."""
@@ -306,3 +368,12 @@ def score_entries(entries: list[dict]) -> None:
         e["score"] *= 1.0 - activity_trend_penalty(e.get("activity_trend"))
         # Last: too few posts in the period → the sample is noise.
         e["score"] *= _confidence(e.get("posts", 0))
+        # Hand-set / rule corrections (see rating_adjustment), in score units.
+        adjust = e.get("rating_adjust", 0.0)
+        if adjust:
+            e["score"] = min(1.0, max(0.0, e["score"] + adjust))
+        # Small channels: capped last (see SMALL_CHANNEL_RATING_CAP). Unknown
+        # follower count (0 / missing) is left alone.
+        followers = e.get("followers", 0) or 0
+        if 0 < followers < SMALL_CHANNEL_FOLLOWERS:
+            e["score"] = min(e["score"], SMALL_CHANNEL_RATING_CAP)

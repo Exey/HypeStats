@@ -36,7 +36,7 @@ from ..folders import FolderStore
 from ..periods import (
     YEAR_WINDOW_OPTIONS, period_key_label as _period_key_label, year_window_cutoff,
 )
-from ..rating import VIRAL_SHARE_DISPLAY_CAP, score_entries
+from ..rating import VIRAL_SHARE_DISPLAY_CAP, rating_adjustment, score_entries
 from ..scoring import post_gauge_value, post_score_raw
 from ..store import ChannelStore
 from .dashboard_view import build_post_link, fmt_int
@@ -458,6 +458,7 @@ class FolderStatView(QWidget):
                     "repost_share": ((b["count_total"] - b["count"]) / b["count_total"] * 100)
                                     if b["count_total"] else 0,
                     "quality": median(rscores) if rscores else 0,
+                    "rating_adjust": rating_adjustment(ch), "followers": followers,
                     "quality_display": (sum(dscores) / len(dscores)) if dscores else 0,
                 })
         for bucket in periods.values():

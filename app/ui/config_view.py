@@ -29,7 +29,9 @@ from ..config import (
 from ..errors import friendly_os_error
 from ..folders import FolderStore
 from ..periods import period_key_label, year_lag_last_month
-from ..rating import VIRAL_SHARE_DISPLAY_CAP, score_entries
+from ..rating import (
+    VIRAL_SHARE_DISPLAY_CAP, rating_adjustment, score_entries, set_custom_modifiers,
+)
 from ..scoring import post_gauge_value, post_score_raw
 from ..store import ChannelStore
 from ..tags import TagStore
@@ -611,6 +613,28 @@ class ConfigView(QWidget):
         ethics_row.addWidget(self.folders_export_ethics_tags_chk)
         card.body.addLayout(ethics_row)
 
+        # Per-channel hand-set Rating corrections (see app.rating).
+        self.mod_title_lbl = QLabel(self.tr_("folder_mod_title"))
+        self.mod_title_lbl.setStyleSheet("font-weight: 700;")
+        card.body.addWidget(self.mod_title_lbl)
+        self.mod_hint_lbl = QLabel(self.tr_("folder_mod_hint"))
+        self.mod_hint_lbl.setObjectName("hint")
+        self.mod_hint_lbl.setWordWrap(True)
+        card.body.addWidget(self.mod_hint_lbl)
+        self.mod_table = QTableWidget(0, 3)
+        self.mod_table.verticalHeader().setVisible(False)
+        self.mod_table.verticalHeader().setDefaultSectionSize(30)
+        self.mod_table.horizontalHeader().setFixedHeight(34)
+        self.mod_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        self.mod_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Fixed)
+        self.mod_table.horizontalHeader().resizeSection(1, 130)
+        self.mod_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        self.mod_table.setFixedHeight(34 + 5 * 30 + 2)   # 5 rows, then it scrolls
+        self._mod_loading = False
+        self._load_modifiers_table()
+        self.mod_table.itemChanged.connect(self._on_modifier_changed)
+        card.body.addWidget(self.mod_table)
+
         # Bulk move: every tracked channel into one folder at once, instead
         # of assigning them one by one from the sidebar's right-click menu —
         # handy right after creating a folder for a batch of channels
@@ -636,6 +660,69 @@ class ConfigView(QWidget):
 
         self.refresh_folders_list()
         return card
+
+    def _set_mod_headers(self) -> None:
+        self.mod_table.setHorizontalHeaderLabels([
+            self.tr_("folder_mod_col_channel"), self.tr_("folder_mod_col_value"),
+            self.tr_("folder_mod_col_found")])
+
+    def _load_modifiers_table(self) -> None:
+        """Fill the Rating-modifier table from the saved caps (plus one blank
+        row to type into) and install them for app.rating."""
+        mods = self.cfg.cap("rating_modifiers")
+        set_custom_modifiers(mods)
+        self._mod_loading = True
+        self.mod_table.setRowCount(0)
+        for ident, value in mods.items():
+            self._append_modifier_row(ident, str(value))
+        self._append_modifier_row("", "")
+        self._set_mod_headers()
+        self._mod_loading = False
+
+    def _append_modifier_row(self, ident: str, value: str) -> None:
+        r = self.mod_table.rowCount()
+        self.mod_table.insertRow(r)
+        self.mod_table.setItem(r, 0, QTableWidgetItem(ident))
+        val = QTableWidgetItem(value)
+        val.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.mod_table.setItem(r, 1, val)
+        found = QTableWidgetItem("")
+        found.setFlags(found.flags() & ~Qt.ItemFlag.ItemIsEditable)
+        self.mod_table.setItem(r, 2, found)
+        self._update_modifier_found(r)
+
+    def _update_modifier_found(self, row: int) -> None:
+        ident = (self.mod_table.item(row, 0).text() if self.mod_table.item(row, 0) else "").strip()
+        found = self.channel_store.lookup(ident) if ident else None
+        text = ""
+        if ident:
+            text = (found.get("title") or found["key"]) if found else self.tr_("folder_mod_not_found")
+        self.mod_table.item(row, 2).setText(text)
+
+    def _on_modifier_changed(self, item: QTableWidgetItem) -> None:
+        """Any edit: re-read every non-blank row (a number in the value
+        column — "-100", "+50" — and an id/@username), save, apply; keep one
+        blank row at the end."""
+        if self._mod_loading or item.column() == 2:
+            return
+        mods: dict[str, int] = {}
+        for r in range(self.mod_table.rowCount()):
+            ident = (self.mod_table.item(r, 0).text() or "").strip()
+            raw = (self.mod_table.item(r, 1).text() or "").strip().replace("−", "-")
+            try:
+                value = int(raw)
+            except ValueError:
+                continue
+            if ident and value:
+                mods[ident] = value
+        self._mod_loading = True
+        self._update_modifier_found(item.row())
+        last = self.mod_table.rowCount() - 1
+        if (self.mod_table.item(last, 0).text().strip() or self.mod_table.item(last, 1).text().strip()):
+            self._append_modifier_row("", "")
+        self._mod_loading = False
+        self.cfg.set_cap("rating_modifiers", mods)
+        set_custom_modifiers(mods)
 
     def _tags_card(self) -> Card:
         card = SectionCard(self.tr_("tag_section_title"))
@@ -1574,7 +1661,10 @@ class ConfigView(QWidget):
                     continue
                 trend = channel_activity_trend(
                     (data.get("distributions") or {}).get("monthly"))
-                entries.append({"key": key, "activity_trend": trend, **totals})
+                entries.append({"key": key, "activity_trend": trend,
+                                "rating_adjust": rating_adjustment(data),
+                                "followers": int((data.get("info") or {}).get("members", 0) or 0),
+                                **totals})
             if not entries:
                 continue
             score_entries(entries)
@@ -1873,6 +1963,9 @@ class ConfigView(QWidget):
         self.refresh_comments_btn.setText(self.tr_("folder_comments_refresh_btn"))
         self.refresh_comments_btn.setToolTip(self.tr_("folder_comments_refresh_hint"))
         self.danger_lbl.setText(self.tr_("folder_danger_zone"))
+        self.mod_title_lbl.setText(self.tr_("folder_mod_title"))
+        self.mod_hint_lbl.setText(self.tr_("folder_mod_hint"))
+        self._set_mod_headers()
         self.most_mentioned_card.retranslate()
         self.ethics_card.retranslate()
         self.assign_all_lbl.setText(self.tr_("folder_assign_all_label"))

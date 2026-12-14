@@ -93,6 +93,14 @@ EN = {
                                     "else.",
     "folder_assign_all_label": "Assign every channel to:",
     "folder_assign_all_btn": "Assign all",
+    "folder_mod_title": "Rating modifiers",
+    "folder_mod_hint": "A hand-set correction added to a channel's Rating, in points "
+                       "(100 = 0.100; negative lowers it). Channel: @username, t.me link or id. "
+                       "Automatic rule: a channel under 5000 followers can't rate above 0.400.",
+    "folder_mod_col_channel": "Channel (@username / id)",
+    "folder_mod_col_value": "Modifier",
+    "folder_mod_col_found": "In the database",
+    "folder_mod_not_found": "not found",
     "folder_danger_zone": "Danger zone",
     "folder_danger_title": "Are you sure?",
     "folder_assign_all_sure": "Are you sure?\n\nAll {count} channels will be moved into "
@@ -1063,6 +1071,14 @@ RU = {
                                     "остальное не трогает.",
     "folder_assign_all_label": "Назначить все каналы в:",
     "folder_assign_all_btn": "Назначить все",
+    "folder_mod_title": "Модификаторы рейтинга",
+    "folder_mod_hint": "Ручная поправка к рейтингу канала в пунктах (100 = 0.100; минус "
+                       "понижает). Канал: @username, ссылка t.me или id. Автоправило: канал "
+                       "меньше 5000 подписчиков не может иметь рейтинг выше 0.400.",
+    "folder_mod_col_channel": "Канал (@username / id)",
+    "folder_mod_col_value": "Модификатор",
+    "folder_mod_col_found": "В базе",
+    "folder_mod_not_found": "не найден",
     "folder_danger_zone": "Опасная зона",
     "folder_danger_title": "Вы уверены?",
     "folder_assign_all_sure": "Вы уверены?\n\nВсе каналы ({count}) будут перемещены в "

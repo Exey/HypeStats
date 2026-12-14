@@ -226,6 +226,13 @@ The **Folders** and **Tags** cards sit at the top:
   checkbox (folder selector + an **Only
   with Tags** filter) that scores any not-yet-cached channel in scope first —
   see [Mentions fairness (Ethics)](#mentions-fairness-ethics).
+  **Rating modifiers** (a 5-row table above the Danger zone): type a
+  channel (`@username`, `t.me` link or id) and a number of Rating points
+  (`-100` = −0.100) — added to that channel's Rating everywhere (Folder
+  Stats and the MD export); saved under `caps.rating_modifiers` in
+  `config.json`. Independently of the table, a channel under 5000 followers
+  can't rate above 0.400 (`app/rating.py`: `SMALL_CHANNEL_FOLLOWERS`,
+  `SMALL_CHANNEL_RATING_CAP`).
 - **Tags** — a lightweight one-tag-per-channel taxonomy loaded from a
   Markdown table (`| tag | long tag | description |`); edit the source `.md`
   and reload to change the tag set. Only the per-channel assignment is
